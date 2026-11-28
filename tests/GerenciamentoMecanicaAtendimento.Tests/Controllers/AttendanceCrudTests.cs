@@ -1,0 +1,183 @@
+using GerenciamentoMecanicaAtendimento.Application.CustomerAccess;
+using GerenciamentoMecanicaAtendimento.Contracts.Requests.Customer;
+using GerenciamentoMecanicaAtendimento.Contracts.Requests.Vehicle;
+using GerenciamentoMecanicaAtendimento.Contracts.Responses.Customer;
+using GerenciamentoMecanicaAtendimento.Contracts.Responses.Vehicle;
+using Npgsql;
+using NSubstitute;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Testcontainers.PostgreSql;
+
+namespace GerenciamentoMecanicaAtendimento.Tests.Controllers;
+
+[NonParallelizable]
+public class AttendanceCrudTests : BaseControllerTests
+{
+    private PostgreSqlContainer? postgres;
+    private string connectionString = null!;
+
+    [OneTimeSetUp]
+    public async Task InitializeAttendanceDatabase()
+    {
+        var externalConnection = Environment.GetEnvironmentVariable("ATTENDANCE_TEST_DB_CONNECTION");
+        if (string.IsNullOrWhiteSpace(externalConnection))
+        {
+            postgres = new PostgreSqlBuilder("postgres:16").WithDatabase("atendimento_tests").Build();
+            await postgres.StartAsync();
+            connectionString = postgres.GetConnectionString();
+        }
+        else
+        {
+            connectionString = externalConnection;
+        }
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';", connection, transaction);
+        Assert.That(await command.ExecuteScalarAsync(), Is.EqualTo(0L),
+            "Os testes precisam de um database PostgreSQL descartável e vazio.");
+        command.CommandText = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Init.sql"));
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+    }
+
+    [OneTimeTearDown]
+    public async Task DisposeAttendanceDatabase()
+    {
+        if (postgres is not null)
+            await postgres.DisposeAsync();
+    }
+
+    protected override TestWebApplicationFactory CreateFactory() => new(connectionString);
+
+    protected override void MockService() =>
+        TestWebAppFactory.Synchronizer.SynchronizeAsync(Arg.Any<CustomerAccessCommand>())
+            .Returns(CustomerAccessSyncOutcome.Applied);
+
+    [Test]
+    public async Task CustomerAndVehicleCrudPreserveDocumentPlateAndOwnership()
+    {
+        var customerRequest = new CreateCustomerRequest("Cliente oficina", "52998224725", "11912345678", "oficina@example.invalid");
+        using var created = await TestClient.PostAsJsonAsync("/Customers", customerRequest);
+        Assert.That(created.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var customer = (await TestClient.GetFromJsonAsync<CustomerResponse[]>("/Customers?document=52998224725"))!.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(customer.Id, Is.Not.EqualTo(Guid.Empty));
+            Assert.That(customer.Name, Is.EqualTo(customerRequest.Name));
+            Assert.That(customer.Document, Is.EqualTo("529.982.247-25"));
+            Assert.That(customer.Phone, Is.EqualTo("(11) 91234-5678"));
+            Assert.That(customer.Email, Is.EqualTo(customerRequest.Email));
+            Assert.That(customer.Status, Is.EqualTo("Active"));
+        });
+
+        var vehicleRequest = new CreateVehicleRequest(customer.Document, "Honda", "Civic", 2020, "abc1d23");
+        using var registered = await TestClient.PostAsJsonAsync("/Vehicles", vehicleRequest);
+        Assert.That(registered.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var vehicle = (await TestClient.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=abc1d23"))!.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(vehicle.Id, Is.Not.EqualTo(Guid.Empty));
+            Assert.That(vehicle.CustomerDocument, Is.EqualTo(customer.Document));
+            Assert.That(vehicle.Brand, Is.EqualTo("Honda"));
+            Assert.That(vehicle.Model, Is.EqualTo("Civic"));
+            Assert.That(vehicle.Year, Is.EqualTo(2020));
+            Assert.That(vehicle.LicensePlate, Is.EqualTo("ABC1D23"));
+        });
+
+        using var changedCustomer = await TestClient.PatchAsJsonAsync($"/Customers/{customer.Id}",
+            new CreateCustomerRequest("Cliente atualizado", "11144477735", "11923456789", "atualizado@example.invalid"));
+        using var changedVehicle = await TestClient.PatchAsJsonAsync($"/Vehicles/{vehicle.Id}",
+            new CreateVehicleRequest("66211973063", "Toyota", "Corolla", 2022, "TST1A23"));
+        Assert.That(changedCustomer.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        Assert.That(changedVehicle.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var updatedCustomer = (await TestClient.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={customer.Id}"))!.Single();
+        var updatedVehicle = (await TestClient.GetFromJsonAsync<VehicleResponse[]>($"/Vehicles?id={vehicle.Id}"))!.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(updatedCustomer.Name, Is.EqualTo("Cliente atualizado"));
+            Assert.That(updatedCustomer.Document, Is.EqualTo(customer.Document));
+            Assert.That(updatedCustomer.Phone, Is.EqualTo("(11) 92345-6789"));
+            Assert.That(updatedCustomer.Email, Is.EqualTo("atualizado@example.invalid"));
+            Assert.That(updatedCustomer.Status, Is.EqualTo("Active"));
+            Assert.That(updatedVehicle.CustomerDocument, Is.EqualTo(customer.Document));
+            Assert.That(updatedVehicle.LicensePlate, Is.EqualTo(vehicle.LicensePlate));
+            Assert.That(updatedVehicle.Brand, Is.EqualTo("Toyota"));
+            Assert.That(updatedVehicle.Model, Is.EqualTo("Corolla"));
+            Assert.That(updatedVehicle.Year, Is.EqualTo(2022));
+        });
+
+        using var blocked = await TestClient.DeleteAsync($"/Customers/{customer.Id}");
+        Assert.That(blocked.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+        Assert.That(await TestClient.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={customer.Id}"), Has.Length.EqualTo(1));
+        using var deletedVehicle = await TestClient.DeleteAsync($"/Vehicles/{vehicle.Id}");
+        using var deletedCustomer = await TestClient.DeleteAsync($"/Customers/{customer.Id}");
+        Assert.That(deletedVehicle.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(deletedCustomer.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        Assert.That(await TestClient.GetFromJsonAsync<VehicleResponse[]>($"/Vehicles?id={vehicle.Id}"), Is.Empty);
+        Assert.That(await TestClient.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={customer.Id}"), Is.Empty);
+        await TestWebAppFactory.Synchronizer.Received(1).SynchronizeAsync(Arg.Is<CustomerAccessCommand>(c =>
+            c.CustomerId == customer.Id && c.Revision == 3 && c.Action == "revoke" && c.Access == null));
+    }
+
+    [Test]
+    public async Task InactiveCustomerRemainsInactiveAfterPatchAndSynchronization()
+    {
+        var id = Guid.NewGuid();
+        await using (var connection = new NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync();
+            await using var seed = new NpgsqlCommand("""
+                INSERT INTO customers(id, name, document, phone, email, status)
+                VALUES (@id, 'Cliente inativo', '04.252.011/0001-10', '(11) 91234-5678', 'inativo@example.invalid', 'Inactive');
+                """, connection);
+            seed.Parameters.AddWithValue("id", id);
+            await seed.ExecuteNonQueryAsync();
+        }
+
+        using var response = await TestClient.PatchAsJsonAsync($"/Customers/{id}",
+            new CreateCustomerRequest("Cliente inativo atualizado", "04252011000110", "11912345678", "novo@example.invalid"));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        var updated = (await TestClient.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={id}"))!.Single();
+        Assert.That(updated.Status, Is.EqualTo("Inactive"));
+        await TestWebAppFactory.Synchronizer.Received(1).SynchronizeAsync(Arg.Is<CustomerAccessCommand>(c =>
+            c.CustomerId == id && c.Access != null && c.Access.Status == "Inactive"));
+    }
+
+    [Test]
+    public async Task RetryOfPendingRegistrationUsesTheSameCustomerAndRevision()
+    {
+        TestWebAppFactory.Synchronizer.SynchronizeAsync(Arg.Any<CustomerAccessCommand>())
+            .Returns(CustomerAccessSyncOutcome.Pending, CustomerAccessSyncOutcome.Applied);
+        var request = new CreateCustomerRequest("Cliente pendente", "11144477735", "11912345678", "pendente@example.invalid");
+
+        using var first = await TestClient.PostAsJsonAsync("/Customers", request);
+        Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        using var problem = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
+        Assert.That(problem.RootElement.GetProperty("code").GetString(), Is.EqualTo("CUSTOMER_ACCESS_SYNC_PENDING"));
+        var id = problem.RootElement.GetProperty("customerId").GetGuid();
+        using var retried = await TestClient.PostAsJsonAsync("/Customers", request);
+        Assert.That(retried.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var customer = (await TestClient.GetFromJsonAsync<CustomerResponse[]>("/Customers?document=11144477735"))!.Single();
+        Assert.That(customer.Id, Is.EqualTo(id));
+        await TestWebAppFactory.Synchronizer.Received(2).SynchronizeAsync(Arg.Is<CustomerAccessCommand>(c =>
+            c.CustomerId == id && c.Revision == 1 && c.Action == "upsert"));
+    }
+
+    [TestCase("/Customers")]
+    [TestCase("/Vehicles")]
+    public async Task OperationalQueriesRequireMechanicProfile(string route)
+    {
+        TestClient.DefaultRequestHeaders.Authorization = null;
+        using var unauthenticated = await TestClient.GetAsync(route);
+        UseToken("Customer");
+        using var forbidden = await TestClient.GetAsync(route);
+        Assert.That(unauthenticated.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(forbidden.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+}

@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/GerenciamentoMecanicaAtendimento/GerenciamentoMecanicaAtendimento.csproj" />
   </Folder>
+  <Folder Name="/testes/">
+    <Project Path="tests/GerenciamentoMecanicaAtendimento.Tests/GerenciamentoMecanicaAtendimento.Tests.csproj" />
+  </Folder>
 </Solution>

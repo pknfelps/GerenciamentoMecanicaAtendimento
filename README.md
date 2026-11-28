@@ -6,10 +6,11 @@ O serviço administra clientes e veículos da oficina. A solução usa .NET 10 e
 
 ~~~bash
 dotnet build GerenciamentoMecanicaAtendimento.slnx -c Release
-psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=atendimento --file=sql/Init.sql
+psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=mecanica_atendimento \
+  --username=mecanica_atendimento_init --file=sql/Init.sql --file=sql/GrantApplicationAccess.sql
 ~~~
 
-Use um database vazio e a conexão administrativa desse database para a inicialização. O SQL instala os cadastros educacionais, a FK local e o controle de revisões de acesso do cliente. Configure a conexão da aplicação para o próprio database de Atendimento.
+Use um database vazio com os papéis de inicialização e aplicação provisionados. O SQL instala os cadastros educacionais, a FK local e o controle de revisões de acesso do cliente. O segundo arquivo concede a `mecanica_atendimento_app` os acessos usados pelos repositórios. Configure a conexão da aplicação com esse papel no database de Atendimento. Para desenvolvimento com um único usuário local, aplique `sql/Init.sql` como o proprietário do database.
 
 | Variável de ambiente | Finalidade |
 | --- | --- |
@@ -37,4 +38,4 @@ Consulte `GET /health/live` para conferir o processo e `GET /health/ready` para 
 dotnet test GerenciamentoMecanicaAtendimento.slnx -c Release
 ~~~
 
-Os testes HTTP com persistência usam PostgreSQL 16 descartável via Testcontainers. Para executá-los com uma instância local, aponte `ATTENDANCE_TEST_DB_CONNECTION` para um database descartável e vazio. Os testes aplicam `sql/Init.sql` nesse database e simulam a resposta da AuthFunction.
+Os testes HTTP com persistência usam PostgreSQL 16.15 descartável via Testcontainers. Eles aplicam o schema e os grants, executam os repositórios com as permissões de aplicação e simulam a resposta da AuthFunction. Para usar uma instância local, aponte `ATTENDANCE_TEST_DB_CONNECTION` para a conexão de inicialização de um database descartável e vazio. Defina também `ATTENDANCE_TEST_APP_DB_CONNECTION` para exercitar o papel de aplicação provisionado nesse database.

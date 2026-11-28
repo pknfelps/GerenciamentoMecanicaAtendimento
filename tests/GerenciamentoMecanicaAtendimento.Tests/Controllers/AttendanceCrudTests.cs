@@ -16,6 +16,7 @@ namespace GerenciamentoMecanicaAtendimento.Tests.Controllers;
 public class AttendanceCrudTests : BaseControllerTests
 {
     private PostgreSqlContainer? postgres;
+    private string initializerConnectionString = null!;
     private string connectionString = null!;
 
     [OneTimeSetUp]
@@ -24,16 +25,16 @@ public class AttendanceCrudTests : BaseControllerTests
         var externalConnection = Environment.GetEnvironmentVariable("ATTENDANCE_TEST_DB_CONNECTION");
         if (string.IsNullOrWhiteSpace(externalConnection))
         {
-            postgres = new PostgreSqlBuilder("postgres:16").WithDatabase("atendimento_tests").Build();
+            postgres = new PostgreSqlBuilder("postgres:16.15").WithDatabase("atendimento_tests").Build();
             await postgres.StartAsync();
-            connectionString = postgres.GetConnectionString();
+            initializerConnectionString = postgres.GetConnectionString();
         }
         else
         {
-            connectionString = externalConnection;
+            initializerConnectionString = externalConnection;
         }
 
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(initializerConnectionString);
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         await using var command = new NpgsqlCommand(
@@ -42,6 +43,26 @@ public class AttendanceCrudTests : BaseControllerTests
             "Os testes precisam de um database PostgreSQL descartável e vazio.");
         command.CommandText = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Init.sql"));
         await command.ExecuteNonQueryAsync();
+
+        var applicationConnection = Environment.GetEnvironmentVariable("ATTENDANCE_TEST_APP_DB_CONNECTION");
+        if (postgres is not null)
+        {
+            command.CommandText = "CREATE ROLE mecanica_atendimento_app NOLOGIN;";
+            await command.ExecuteNonQueryAsync();
+            applicationConnection = new NpgsqlConnectionStringBuilder(initializerConnectionString)
+            {
+                Options = "-c role=mecanica_atendimento_app"
+            }.ConnectionString;
+        }
+
+        connectionString = initializerConnectionString;
+        if (!string.IsNullOrWhiteSpace(applicationConnection))
+        {
+            command.CommandText = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "GrantApplicationAccess.sql"));
+            await command.ExecuteNonQueryAsync();
+            connectionString = applicationConnection;
+        }
+
         await transaction.CommitAsync();
     }
 
@@ -129,7 +150,7 @@ public class AttendanceCrudTests : BaseControllerTests
     public async Task InactiveCustomerRemainsInactiveAfterPatchAndSynchronization()
     {
         var id = Guid.NewGuid();
-        await using (var connection = new NpgsqlConnection(connectionString))
+        await using (var connection = new NpgsqlConnection(initializerConnectionString))
         {
             await connection.OpenAsync();
             await using var seed = new NpgsqlCommand("""
@@ -167,6 +188,42 @@ public class AttendanceCrudTests : BaseControllerTests
         Assert.That(customer.Id, Is.EqualTo(id));
         await TestWebAppFactory.Synchronizer.Received(2).SynchronizeAsync(Arg.Is<CustomerAccessCommand>(c =>
             c.CustomerId == id && c.Revision == 1 && c.Action == "upsert"));
+    }
+
+    [TestCase("""
+        INSERT INTO public.customers (id, name, document, phone, email)
+        SELECT gen_random_uuid(), name, document, phone, email FROM public.customers
+        WHERE id = '445b6ba5-523b-426f-9aaa-164754c203ca';
+        """, PostgresErrorCodes.UniqueViolation, "customers_document_key")]
+    [TestCase("""
+        INSERT INTO public.vehicles (id, customer_document, brand, model, year, license_plate)
+        SELECT gen_random_uuid(), customer_document, brand, model, year, license_plate FROM public.vehicles
+        WHERE id = '60ec3776-ac80-47b4-a3a3-dd21e3e15361';
+        """, PostgresErrorCodes.UniqueViolation, "vehicles_license_plate_key")]
+    [TestCase("""
+        INSERT INTO public.vehicles (id, customer_document, brand, model, year, license_plate)
+        VALUES (gen_random_uuid(), 'cliente-inexistente', 'Honda', 'Civic', 2025, 'TST0001');
+        """, PostgresErrorCodes.ForeignKeyViolation, "vehicles_customer_document_fkey")]
+    [TestCase("""
+        DELETE FROM public.customers WHERE id = '445b6ba5-523b-426f-9aaa-164754c203ca';
+        """, PostgresErrorCodes.ForeignKeyViolation, "vehicles_customer_document_fkey")]
+    [TestCase("""
+        INSERT INTO public.customers (id, name, document, phone, email, status)
+        VALUES (gen_random_uuid(), 'Cliente teste', 'documento-teste', '(11) 91234-5678', 'teste@example.invalid', 'Other');
+        """, PostgresErrorCodes.CheckViolation, "customers_status_check")]
+    public async Task PostgreSqlEnforcesRegistrationConstraints(string sql, string sqlState, string constraint)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+
+        var exception = Assert.ThrowsAsync<PostgresException>(async () => await command.ExecuteNonQueryAsync())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception.SqlState, Is.EqualTo(sqlState));
+            Assert.That(exception.ConstraintName, Is.EqualTo(constraint));
+        });
     }
 
     [TestCase("/Customers")]

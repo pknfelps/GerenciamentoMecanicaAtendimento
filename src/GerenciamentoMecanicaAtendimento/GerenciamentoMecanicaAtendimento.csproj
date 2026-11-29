@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="GerenciamentoMecanicaAtendimento.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="AWSSDK.Lambda" Version="4.0.108.1" />
     <PackageReference Include="Dapper" Version="2.1.79" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.8" />

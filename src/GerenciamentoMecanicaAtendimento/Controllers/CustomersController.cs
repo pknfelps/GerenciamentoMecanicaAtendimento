@@ -1,3 +1,4 @@
+using GerenciamentoMecanicaAtendimento.Infrastructure.Authentication;
 using GerenciamentoMecanicaAtendimento.Contracts.Requests.Customer;
 using GerenciamentoMecanicaAtendimento.Contracts.Responses.Customer;
 using Microsoft.AspNetCore.Authorization;
@@ -9,12 +10,13 @@ namespace GerenciamentoMecanicaAtendimento.Controllers
 {
     [ApiController]
     [Route("[controller]")]
-    [Authorize(Roles = "Mechanic")]
+
     public class CustomersController(ICustomerService customerService) : ControllerBase
     {
         private ICustomerService CustomerService { get; set; } = customerService;
 
         [HttpPost()]
+        [Authorize(Roles = "Mechanic")]
         [EndpointDescription("Endpoint para registrar um cliente")]
         [ProducesResponseType(StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized, Description = "Token de autenticação inválido")]
@@ -31,6 +33,7 @@ namespace GerenciamentoMecanicaAtendimento.Controllers
         }
 
         [HttpGet()]
+        [Authorize(Policy = WorkloadAuthorization.CustomerLookup)]
         [EndpointDescription("Endpoint para listar os clientes")]
         [ProducesResponseType(typeof(IEnumerable<CustomerResponse>), StatusCodes.Status200OK, Description = "Retorna a lista de clientes")]
         [ProducesResponseType(StatusCodes.Status401Unauthorized, Description = "Token de autenticação inválido")]
@@ -43,6 +46,7 @@ namespace GerenciamentoMecanicaAtendimento.Controllers
         }
 
         [HttpPatch("{id}")]
+        [Authorize(Roles = "Mechanic")]
         [EndpointDescription("Endpoint para atualizar os dados de um cliente")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized, Description = "Token de autenticação inválido")]
@@ -59,6 +63,7 @@ namespace GerenciamentoMecanicaAtendimento.Controllers
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Roles = "Mechanic")]
         [EndpointDescription("Endpoint para excluir um cliente")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized, Description = "Token de autenticação inválido")]

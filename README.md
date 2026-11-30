@@ -39,3 +39,7 @@ dotnet test GerenciamentoMecanicaAtendimento.slnx -c Release
 ~~~
 
 Os testes HTTP com persistência usam PostgreSQL 16.15 descartável via Testcontainers. Eles aplicam o schema e os grants, executam os repositórios com as permissões de aplicação e simulam a resposta da AuthFunction. Para usar uma instância local, aponte `ATTENDANCE_TEST_DB_CONNECTION` para a conexão de inicialização de um database descartável e vazio. Defina também `ATTENDANCE_TEST_APP_DB_CONNECTION` para exercitar o papel de aplicação provisionado nesse database.
+
+## Consultas internas
+
+O [OpenAPI das consultas internas](contracts/http/v1/attendance.openapi.yaml) descreve as respostas completas de clientes e veículos e o lote de placas para o Compositor. O lote aceita até 100 UUIDs, agrupa duplicatas e devolve os identificadores ausentes separadamente. Consultas individuais sem cadastro retornam uma lista vazia.

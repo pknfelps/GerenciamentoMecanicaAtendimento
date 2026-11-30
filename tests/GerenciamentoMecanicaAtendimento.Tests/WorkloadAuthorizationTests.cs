@@ -1,5 +1,6 @@
 using GerenciamentoMecanicaAtendimento.Infrastructure.Authentication;
 using GerenciamentoMecanicaAtendimento.Application;
+using GerenciamentoMecanicaAtendimento.Application.Results.Vehicle;
 using GerenciamentoMecanicaAtendimento.Controllers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -99,18 +100,22 @@ public sealed class WorkloadAuthorizationTests
             });
             builder.Services.AddControllers().AddApplicationPart(typeof(CustomersController).Assembly);
             builder.Services.AddSingleton(Substitute.For<ICustomerService>());
-            builder.Services.AddSingleton(Substitute.For<IVehicleService>());
+            var vehicles = Substitute.For<IVehicleService>();
+            vehicles.LookupPlatesAsync(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>())
+                .Returns(new VehicleLookupResult([], []));
+            builder.Services.AddSingleton(vehicles);
             await using var app = builder.Build();
             app.UseAuthentication();
             app.UseAuthorization();
             app.MapControllers();
-            app.MapMethods("/internal/vehicles/lookup", ["POST"], () => "authorized").RequireAuthorization(WorkloadAuthorization.BatchVehicleLookup);
             await app.StartAsync();
 
             using var client = app.GetTestClient();
             using var request = new HttpRequestMessage(new HttpMethod(method), path);
             if (token is not null)
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (path == "/internal/vehicles/lookup")
+                request.Content = JsonContent.Create(new { vehicle_ids = Array.Empty<Guid>() });
             using var response = await client.SendAsync(request);
             return (response.StatusCode, review.Requests);
         }
@@ -120,7 +125,7 @@ public sealed class WorkloadAuthorizationTests
         }
     }
 
-    private static string CreateToken(string caller, DateTimeOffset? expiresAt = null)
+    internal static string CreateToken(string caller, DateTimeOffset? expiresAt = null)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -130,7 +135,7 @@ public sealed class WorkloadAuthorizationTests
         return $"eyJhbGciOiJSUzI1NiJ9.{WebEncoders.Base64UrlEncode(payload)}.test-signature";
     }
 
-    private sealed class ReviewEndpoint(string? token, string caller, string scenario) : HttpMessageHandler
+    internal sealed class ReviewEndpoint(string? token, string caller, string scenario) : HttpMessageHandler
     {
         public int Requests { get; private set; }
 

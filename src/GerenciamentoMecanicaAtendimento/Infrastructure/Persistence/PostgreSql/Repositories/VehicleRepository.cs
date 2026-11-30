@@ -1,3 +1,4 @@
+using GerenciamentoMecanicaAtendimento.Application.Results.Vehicle;
 using GerenciamentoMecanicaAtendimento.Infrastructure.Observability;
 using GerenciamentoMecanicaAtendimento.Domain.Customer;
 
@@ -49,6 +50,13 @@ namespace GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql
 
             return vehicles.Select(vehicle => vehicle.ToDomain());
         }
+
+        public Task<IEnumerable<VehiclePlate>> GetVehiclePlatesAsync(Guid[] vehicleIds, CancellationToken cancellationToken) =>
+            Database.QueryAsync<VehiclePlate>("""
+                SELECT id, license_plate AS LicensePlate
+                FROM vehicles
+                WHERE id = ANY(@VehicleIds)
+                """, new { VehicleIds = vehicleIds }, Transaction, cancellationToken);
 
         public async Task<IVehicle?> GetVehicle(Guid? id = null, string license_plate = "")
         {

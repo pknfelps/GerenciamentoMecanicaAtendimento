@@ -7,6 +7,7 @@ using GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql.Hea
 using GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql.Repositories;
 using GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql.Transactions;
 using GerenciamentoMecanicaAtendimento.Middleware;
+using GerenciamentoMecanica.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
@@ -26,6 +27,7 @@ if (key is null || key.Length < 32)
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
+    options.Events = new JwtBearerEvents { OnTokenValidated = GatewayUserIdentity.ApplyAsync };
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
@@ -38,6 +40,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ClockSkew = TimeSpan.Zero
     };
 });
+builder.Services.AddWorkloadAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IntegrationMetrics>();

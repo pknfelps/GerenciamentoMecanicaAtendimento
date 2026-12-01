@@ -32,6 +32,18 @@ namespace GerenciamentoMecanicaAtendimento.Application
             return vehicles.Select(VehicleResult.Create);
         }
 
+        public async Task<VehicleLookupResult> LookupPlatesAsync(IReadOnlyList<Guid> vehicleIds, CancellationToken cancellationToken)
+        {
+            if (vehicleIds.Count == 0)
+                return new([], []);
+
+            var ids = vehicleIds.Distinct().ToArray();
+            var found = (await Repository.GetVehiclePlatesAsync(ids, cancellationToken)).ToDictionary(vehicle => vehicle.Id);
+            var vehicles = ids.Where(found.ContainsKey).Select(id => found[id]).ToArray();
+            var missing = ids.Where(id => !found.ContainsKey(id)).ToArray();
+            return new(vehicles, missing);
+        }
+
         public async Task<VehicleResult?> GetVehicle(Guid? id = null, string licensePlate = "")
         {
             if (!string.IsNullOrEmpty(licensePlate))

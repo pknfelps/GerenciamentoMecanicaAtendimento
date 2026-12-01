@@ -3,6 +3,10 @@ using GerenciamentoMecanicaAtendimento.Contracts.Requests.Customer;
 using GerenciamentoMecanicaAtendimento.Contracts.Requests.Vehicle;
 using GerenciamentoMecanicaAtendimento.Contracts.Responses.Customer;
 using GerenciamentoMecanicaAtendimento.Contracts.Responses.Vehicle;
+using GerenciamentoMecanicaAtendimento.Infrastructure.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Headers;
 using Npgsql;
 using NSubstitute;
 using System.Net;
@@ -78,6 +82,75 @@ public class AttendanceCrudTests : BaseControllerTests
     protected override void MockService() =>
         TestWebAppFactory.Synchronizer.SynchronizeAsync(Arg.Any<CustomerAccessCommand>())
             .Returns(CustomerAccessSyncOutcome.Applied);
+
+    [Test]
+    public async Task InternalLookupsReturnFullRecordsAndSeparateMissingVehicleIds()
+    {
+        const string vehicleIdText = "60ec3776-ac80-47b4-a3a3-dd21e3e15361";
+        const string customerIdText = "445b6ba5-523b-426f-9aaa-164754c203ca";
+        var knownVehicle = Guid.Parse(vehicleIdText);
+        var missing = Guid.NewGuid();
+        var reviewerFile = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(reviewerFile, "test-reviewer-token");
+            var token = WorkloadAuthorizationTests.CreateToken("compositor");
+            using var configured = TestWebAppFactory.WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("WorkloadIdentity:ReviewerTokenFile", reviewerFile);
+                builder.ConfigureServices(services => services.AddHttpClient(TokenReviewer.ClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => new WorkloadAuthorizationTests.ReviewEndpoint(token, "compositor", "valid")));
+            });
+            using var compositor = configured.CreateClient();
+            compositor.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var vehicle = (await compositor.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=cvc2025"))!.Single();
+            Assert.Multiple(() =>
+            {
+                Assert.That(vehicle.Id, Is.EqualTo(knownVehicle));
+                Assert.That(vehicle.CustomerDocument, Is.EqualTo("662.119.730-63"));
+                Assert.That(vehicle.Brand, Is.EqualTo("Honda"));
+                Assert.That(vehicle.Model, Is.EqualTo("Civic"));
+                Assert.That(vehicle.Year, Is.EqualTo(2025));
+                Assert.That(vehicle.LicensePlate, Is.EqualTo("CVC2025"));
+            });
+
+            var customer = (await compositor.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={customerIdText}"))!.Single();
+            Assert.That(customer.Id, Is.EqualTo(Guid.Parse(customerIdText)));
+            Assert.That(customer.Status, Is.EqualTo("Active"));
+            Assert.That(customer.Phone, Is.Not.Empty);
+            Assert.That(customer.Email, Is.Not.Empty);
+            Assert.That(await compositor.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={missing:D}"), Is.Empty);
+            Assert.That(await compositor.GetFromJsonAsync<VehicleResponse[]>($"/Vehicles?id={missing:D}"), Is.Empty);
+            Assert.That(await compositor.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=ZZZ9Z99"), Is.Empty);
+
+            using var lookup = await compositor.PostAsJsonAsync("/internal/vehicles/lookup",
+                new { vehicle_ids = new[] { missing, vehicle.Id, knownVehicle } });
+            Assert.That(lookup.StatusCode, Is.EqualTo(HttpStatusCode.OK), await lookup.Content.ReadAsStringAsync());
+            var result = await lookup.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.That(result.GetProperty("vehicles").GetArrayLength(), Is.EqualTo(1));
+            var plate = result.GetProperty("vehicles")[0];
+            Assert.That(plate.GetProperty("id").GetGuid(), Is.EqualTo(knownVehicle));
+            Assert.That(plate.GetProperty("license_plate").GetString(), Is.EqualTo("CVC2025"));
+            Assert.That(plate.EnumerateObject().Count(), Is.EqualTo(2));
+            Assert.That(result.GetProperty("missing_vehicle_ids").EnumerateArray().Select(value => value.GetGuid()),
+                Is.EqualTo(new[] { missing }));
+
+            using var invalid = await compositor.PostAsJsonAsync("/internal/vehicles/lookup",
+                new { vehicle_ids = new[] { Guid.Empty } });
+            Assert.That(invalid.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            using var tooMany = await compositor.PostAsJsonAsync("/internal/vehicles/lookup",
+                new { vehicle_ids = Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()).ToArray() });
+            Assert.That(tooMany.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            using var user = await TestClient.PostAsJsonAsync("/internal/vehicles/lookup",
+                new { vehicle_ids = new[] { knownVehicle } });
+            Assert.That(user.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        }
+        finally
+        {
+            File.Delete(reviewerFile);
+        }
+    }
 
     [Test]
     public async Task CustomerAndVehicleCrudPreserveDocumentPlateAndOwnership()

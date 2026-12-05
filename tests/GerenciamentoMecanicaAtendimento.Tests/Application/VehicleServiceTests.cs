@@ -5,6 +5,7 @@ using GerenciamentoMecanicaAtendimento.Application.Persistence;
 using GerenciamentoMecanicaAtendimento.Application;
 using GerenciamentoMecanicaAtendimento.Application.Exceptions;
 using GerenciamentoMecanicaAtendimento.Application.Commands.Vehicle;
+using GerenciamentoMecanicaAtendimento.Application.Results.Vehicle;
 
 namespace GerenciamentoMecanicaAtendimento.Tests.Application
 {
@@ -196,6 +197,42 @@ namespace GerenciamentoMecanicaAtendimento.Tests.Application
                 Assert.That(vehicles[0].Year, Is.EqualTo(ExistingVehicle.Year));
                 Assert.That(vehicles[0].LicensePlate, Is.EqualTo(ExistingVehicle.LicensePlate.License));
             });
+        }
+
+        [Test]
+        public async Task LookupPlatesQueriesUniqueIdsAndSeparatesMissingVehicles()
+        {
+            var first = new VehiclePlate(ExistingVehicleId, "CVC2024");
+            var second = new VehiclePlate(ExistingVehicle2Id, "FKA0F20");
+            var missing = Guid.NewGuid();
+            using var cancellation = new CancellationTokenSource();
+            Repository.GetVehiclePlatesAsync(Arg.Any<Guid[]>(), cancellation.Token)
+                .Returns(new[] { second, first });
+
+            var result = await VehicleService.LookupPlatesAsync(
+                [first.Id, missing, second.Id, first.Id, missing], cancellation.Token);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Vehicles, Is.EquivalentTo(new[] { first, second }));
+                Assert.That(result.MissingVehicleIds, Is.EqualTo(new[] { missing }));
+            });
+            await Repository.Received(1).GetVehiclePlatesAsync(
+                Arg.Is<Guid[]>(ids => ids.Length == 3 && ids.Contains(first.Id) && ids.Contains(second.Id) && ids.Contains(missing)),
+                cancellation.Token);
+        }
+
+        [Test]
+        public async Task LookupPlatesReturnsEmptyResultsWithoutQueryingTheRepository()
+        {
+            var result = await VehicleService.LookupPlatesAsync([], CancellationToken.None);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Vehicles, Is.Empty);
+                Assert.That(result.MissingVehicleIds, Is.Empty);
+            });
+            await Repository.DidNotReceiveWithAnyArgs().GetVehiclePlatesAsync(default!, default);
         }
 
         [Test]

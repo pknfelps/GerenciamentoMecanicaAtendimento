@@ -104,7 +104,7 @@ public class AttendanceCrudTests : BaseControllerTests
             using var compositor = configured.CreateClient();
             compositor.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            var vehicle = (await compositor.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=cvc2025"))!.Single();
+            var vehicle = (await compositor.GetFromJsonAsync<VehicleResponse[]>($"/Vehicles?id={knownVehicle:D}"))!.Single();
             Assert.Multiple(() =>
             {
                 Assert.That(vehicle.Id, Is.EqualTo(knownVehicle));
@@ -120,21 +120,43 @@ public class AttendanceCrudTests : BaseControllerTests
             Assert.That(customer.Status, Is.EqualTo("Active"));
             Assert.That(customer.Phone, Is.Not.Empty);
             Assert.That(customer.Email, Is.Not.Empty);
+            var byPlate = (await compositor.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=cvc2025"))!.Single();
+            Assert.That(byPlate.Id, Is.EqualTo(knownVehicle));
             Assert.That(await compositor.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={missing:D}"), Is.Empty);
             Assert.That(await compositor.GetFromJsonAsync<VehicleResponse[]>($"/Vehicles?id={missing:D}"), Is.Empty);
             Assert.That(await compositor.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=ZZZ9Z99"), Is.Empty);
 
+            using var secondRegistration = await TestClient.PostAsJsonAsync("/Vehicles",
+                new CreateVehicleRequest(customer.Document, "Fiat", "Uno", 2023, "LKP1B23"));
+            Assert.That(secondRegistration.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+            var secondVehicle = (await compositor.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=LKP1B23"))!.Single();
+            var otherMissing = Guid.NewGuid();
+
             using var lookup = await compositor.PostAsJsonAsync("/internal/vehicles/lookup",
-                new { vehicle_ids = new[] { missing, vehicle.Id, knownVehicle } });
+                new { vehicle_ids = new[] { missing, secondVehicle.Id, knownVehicle, secondVehicle.Id, otherMissing, missing } });
             Assert.That(lookup.StatusCode, Is.EqualTo(HttpStatusCode.OK), await lookup.Content.ReadAsStringAsync());
             var result = await lookup.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.That(result.GetProperty("vehicles").GetArrayLength(), Is.EqualTo(1));
-            var plate = result.GetProperty("vehicles")[0];
-            Assert.That(plate.GetProperty("id").GetGuid(), Is.EqualTo(knownVehicle));
-            Assert.That(plate.GetProperty("license_plate").GetString(), Is.EqualTo("CVC2025"));
-            Assert.That(plate.EnumerateObject().Count(), Is.EqualTo(2));
-            Assert.That(result.GetProperty("missing_vehicle_ids").EnumerateArray().Select(value => value.GetGuid()),
-                Is.EqualTo(new[] { missing }));
+            var plates = result.GetProperty("vehicles").EnumerateArray().ToArray();
+            Assert.Multiple(() =>
+            {
+                Assert.That(plates.Select(plate => (plate.GetProperty("id").GetGuid(), plate.GetProperty("license_plate").GetString())),
+                    Is.EquivalentTo(new[] { (knownVehicle, "CVC2025"), (secondVehicle.Id, "LKP1B23") }));
+                Assert.That(plates.Select(plate => plate.EnumerateObject().Count()), Is.All.EqualTo(2));
+                Assert.That(result.GetProperty("missing_vehicle_ids").EnumerateArray().Select(value => value.GetGuid()),
+                    Is.EquivalentTo(new[] { missing, otherMissing }));
+            });
+
+            var pageOfMissingIds = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToArray();
+            using var fullPage = await compositor.PostAsJsonAsync("/internal/vehicles/lookup",
+                new { vehicle_ids = pageOfMissingIds });
+            Assert.That(fullPage.StatusCode, Is.EqualTo(HttpStatusCode.OK), await fullPage.Content.ReadAsStringAsync());
+            var emptyResult = await fullPage.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(emptyResult.GetProperty("vehicles").GetArrayLength(), Is.Zero);
+                Assert.That(emptyResult.GetProperty("missing_vehicle_ids").EnumerateArray().Select(value => value.GetGuid()),
+                    Is.EquivalentTo(pageOfMissingIds));
+            });
 
             using var invalid = await compositor.PostAsJsonAsync("/internal/vehicles/lookup",
                 new { vehicle_ids = new[] { Guid.Empty } });
@@ -217,6 +239,33 @@ public class AttendanceCrudTests : BaseControllerTests
         Assert.That(await TestClient.GetFromJsonAsync<CustomerResponse[]>($"/Customers?id={customer.Id}"), Is.Empty);
         await TestWebAppFactory.Synchronizer.Received(1).SynchronizeAsync(Arg.Is<CustomerAccessCommand>(c =>
             c.CustomerId == customer.Id && c.Revision == 3 && c.Action == "revoke" && c.Access == null));
+    }
+
+    [Test]
+    public async Task DuplicateRegistrationsReturnConflictAndPreserveExistingRecords()
+    {
+        using var duplicateCustomer = await TestClient.PostAsJsonAsync("/Customers",
+            new CreateCustomerRequest("Outro cliente", "66211973063", "11912345678", "duplicado@example.invalid"));
+        using var duplicateVehicle = await TestClient.PostAsJsonAsync("/Vehicles",
+            new CreateVehicleRequest("662.119.730-63", "Ford", "Ka", 2024, "cvc2025"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(duplicateCustomer.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(duplicateVehicle.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
+
+        var customer = (await TestClient.GetFromJsonAsync<CustomerResponse[]>("/Customers?document=66211973063"))!.Single();
+        var vehicle = (await TestClient.GetFromJsonAsync<VehicleResponse[]>("/Vehicles?licensePlate=CVC2025"))!.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(customer.Id, Is.EqualTo(Guid.Parse("445b6ba5-523b-426f-9aaa-164754c203ca")));
+            Assert.That(customer.Name, Is.EqualTo("Fulano"));
+            Assert.That(vehicle.Id, Is.EqualTo(Guid.Parse("60ec3776-ac80-47b4-a3a3-dd21e3e15361")));
+            Assert.That(vehicle.Model, Is.EqualTo("Civic"));
+            Assert.That(vehicle.CustomerDocument, Is.EqualTo(customer.Document));
+        });
+        await TestWebAppFactory.Synchronizer.DidNotReceive().SynchronizeAsync(Arg.Any<CustomerAccessCommand>());
     }
 
     [Test]

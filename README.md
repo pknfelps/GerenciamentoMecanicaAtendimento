@@ -23,7 +23,19 @@ Use um database vazio com os papéis de inicialização e aplicação provisiona
 dotnet run --project src/GerenciamentoMecanicaAtendimento --no-launch-profile -- --urls http://127.0.0.1:8080
 ~~~
 
-Consulte `GET /health/live` para conferir o processo e `GET /health/ready` para conferir a conexão PostgreSQL.
+Use `GET /health/startup` para confirmar que a configuração inicial foi carregada e `GET /health/live` para conferir se o processo responde. `GET /health/ready` confere se o usuário da aplicação consegue acessar o schema de Atendimento no PostgreSQL.
+
+## Imagem e Kubernetes
+
+~~~bash
+docker build -t mecanica/atendimento:local .
+kubectl kustomize deploy/kubernetes/overlays/hom
+kubectl kustomize deploy/kubernetes/overlays/prd
+~~~
+
+Os overlays usam o namespace e o ServiceAccount `atendimento`. O deploy substitui o marcador `pending` pelo digest da imagem publicada em `mecanica/atendimento`.
+
+O ConfigMap fornece configurações do ambiente e os identificadores dos Secrets. A aplicação lê `/mecanica/<ambiente>/database/atendimento` e `/mecanica/<ambiente>/base/jwt` via Pod Identity ao iniciar. A associação da identidade pertence à Infraestrutura. A imagem usa a CA regional do RDS para validar o certificado e o hostname do banco.
 
 ## Cadastro e leitura
 

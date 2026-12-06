@@ -79,6 +79,15 @@ public class AttendanceCrudTests : BaseControllerTests
 
     protected override TestWebApplicationFactory CreateFactory() => new(connectionString);
 
+    [Test]
+    public async Task ReadinessSucceedsWithTheInitializedSchemaAndApplicationRole()
+    {
+        using var client = TestWebAppFactory.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
     protected override void MockService() =>
         TestWebAppFactory.Synchronizer.SynchronizeAsync(Arg.Any<CustomerAccessCommand>())
             .Returns(CustomerAccessSyncOutcome.Applied);

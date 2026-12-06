@@ -1,0 +1,11 @@
+**
+!.dockerignore
+!Dockerfile
+!src/
+!src/GerenciamentoMecanicaAtendimento/
+!src/GerenciamentoMecanicaAtendimento/**
+**/bin
+**/obj
+!deploy/
+!deploy/certificates/
+!deploy/certificates/rds-ca.pem

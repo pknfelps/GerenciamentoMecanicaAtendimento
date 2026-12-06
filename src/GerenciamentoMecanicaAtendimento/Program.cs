@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.OpenApi;
 using GerenciamentoMecanicaAtendimento.Application;
 using GerenciamentoMecanicaAtendimento.Application.CustomerAccess;
 using GerenciamentoMecanicaAtendimento.Application.Persistence;
@@ -73,6 +74,8 @@ builder.Services.AddScoped<ICustomerAccessSynchronizer>(provider =>
         () => provider.GetRequiredService<IHttpContextAccessor>().HttpContext?.RequestAborted ?? default,
         provider.GetRequiredService<IntegrationMetrics>()));
 builder.Services.AddHealthChecks().AddCheck<PostgreSqlHealthCheck>("postgresql", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
+
+builder.Services.AddPublicOpenApi();
 
 var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();

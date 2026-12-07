@@ -3,6 +3,7 @@ using GerenciamentoMecanicaAtendimento.Application;
 using GerenciamentoMecanicaAtendimento.Application.CustomerAccess;
 using GerenciamentoMecanicaAtendimento.Application.Persistence;
 using GerenciamentoMecanicaAtendimento.Infrastructure.Authentication;
+using GerenciamentoMecanicaAtendimento.Infrastructure.Configuration;
 using GerenciamentoMecanicaAtendimento.Infrastructure.Observability;
 using GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql.HealthChecks;
 using GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql.Repositories;
@@ -18,6 +19,7 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 var configuration = builder.Configuration;
+await AwsRuntimeSecrets.ConfigureAsync(configuration);
 var connectionString = configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 var issuer = configuration["Jwt:Issuer"] ?? throw new InvalidOperationException("JWT issuer not configured.");
@@ -82,6 +84,7 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHealthChecks("/health/startup", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.Run();

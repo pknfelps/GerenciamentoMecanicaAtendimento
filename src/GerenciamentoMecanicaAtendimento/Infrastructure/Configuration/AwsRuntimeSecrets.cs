@@ -11,7 +11,11 @@ internal static class AwsRuntimeSecrets
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    internal static async Task ConfigureAsync(ConfigurationManager configuration)
+    internal static Task ConfigureAsync(ConfigurationManager configuration) =>
+        ConfigureAsync(configuration, region => new AmazonSecretsManagerClient(region));
+
+    internal static async Task ConfigureAsync(ConfigurationManager configuration,
+        Func<RegionEndpoint, IAmazonSecretsManager> createClient)
     {
         var databaseSecretId = configuration["Runtime:DatabaseSecretId"];
         var jwtSecretId = configuration["Runtime:JwtSecretId"];
@@ -22,14 +26,14 @@ internal static class AwsRuntimeSecrets
             throw new InvalidOperationException("Configure both runtime secret IDs.");
 
         var regionName = configuration["AWS_REGION"] ?? "us-east-1";
-        using var client = new AmazonSecretsManagerClient(RegionEndpoint.GetBySystemName(regionName));
+        using var client = createClient(RegionEndpoint.GetBySystemName(regionName));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
         var values = await ReadAsync(client, databaseSecretId, jwtSecretId, timeout.Token);
         configuration.AddInMemoryCollection(values);
     }
 
-    internal static async Task<Dictionary<string, string?>> ReadAsync(
+    private static async Task<Dictionary<string, string?>> ReadAsync(
         IAmazonSecretsManager client, string databaseSecretId, string jwtSecretId, CancellationToken cancellationToken)
     {
         var databaseTask = ReadSecretAsync<DatabaseSecret>(client, databaseSecretId, cancellationToken);

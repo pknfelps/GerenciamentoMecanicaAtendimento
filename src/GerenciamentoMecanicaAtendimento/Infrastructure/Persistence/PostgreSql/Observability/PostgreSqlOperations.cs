@@ -13,7 +13,8 @@ public sealed class PostgreSqlOperations(IDbConnection connection, IntegrationMe
     public Task<IEnumerable<T>> QueryAsync<T>(string sql, object? parameters = null, IDbTransaction? transaction = null,
         CancellationToken cancellationToken = default) =>
         IntegrationMetrics.MeasureAsync(metrics, "postgresql", "command.execute", purpose,
-            () => connection.QueryAsync<T>(new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken)));
+            () => connection.QueryAsync<T>(new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken)),
+            cancellationToken);
 
     public Task<T?> QuerySingleOrDefaultAsync<T>(string sql, object? parameters = null, IDbTransaction? transaction = null) =>
         IntegrationMetrics.MeasureAsync(metrics, "postgresql", "command.execute", purpose,

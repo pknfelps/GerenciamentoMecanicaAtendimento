@@ -1,0 +1,194 @@
+openapi: 3.0.3
+info:
+  title: Consultas internas de Atendimento
+  version: 1.0.0
+  description: Contratos de leitura usados pelos serviços da mecânica.
+servers:
+  - url: https://atendimento.atendimento.svc.cluster.local:8443
+    description: Service interno no Kubernetes.
+security:
+  - ServiceAccount: []
+paths:
+  /Customers:
+    get:
+      operationId: lookupCustomer
+      summary: Consultar o cadastro do cliente por UUID
+      description: Acesso por OS, Compositor e Pagamento. A consulta retorna o contrato completo de cadastro.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Cadastro encontrado ou lista vazia.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Customer'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/ReadFailure'
+  /Vehicles:
+    get:
+      operationId: lookupVehicle
+      summary: Consultar o cadastro do veículo por UUID ou placa
+      description: OS e Compositor podem consultar pelo UUID. A consulta por placa é permitida ao Compositor. Envie um filtro por chamada de serviço.
+      parameters:
+        - name: id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: licensePlate
+          in: query
+          schema:
+            type: string
+            minLength: 7
+            maxLength: 7
+      responses:
+        '200':
+          description: Cadastro encontrado ou lista vazia.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Vehicle'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/ReadFailure'
+  /internal/vehicles/lookup:
+    post:
+      operationId: lookupVehiclePlates
+      summary: Consultar as placas dos veículos de uma página
+      description: Acesso do Compositor. Um UUID repetido aparece uma vez no resultado.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VehicleLookupRequest'
+      responses:
+        '200':
+          description: Veículos encontrados e identificadores sem cadastro.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleLookup'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/ReadFailure'
+components:
+  securitySchemes:
+    ServiceAccount:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token projetado para a audiência mecanica:atendimento.
+  responses:
+    InvalidRequest:
+      description: Identificador, corpo ou parâmetro de consulta inválido.
+    Unauthorized:
+      description: Token de ServiceAccount ausente ou rejeitado.
+    Forbidden:
+      description: Identidade autenticada sem permissão para a operação.
+    Unavailable:
+      description: A dependência da consulta ou da verificação de identidade está temporariamente indisponível.
+    ReadFailure:
+      description: Ocorreu uma falha inesperada na leitura.
+  schemas:
+    Customer:
+      type: object
+      required: [id, name, document, phone, email, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        document:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+          enum: [Active, Inactive]
+    Vehicle:
+      type: object
+      required: [id, customerDocument, brand, model, year, licensePlate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerDocument:
+          type: string
+        brand:
+          type: string
+        model:
+          type: string
+        year:
+          type: integer
+          format: int32
+          minimum: 0
+        licensePlate:
+          type: string
+    VehicleLookupRequest:
+      type: object
+      required: [vehicle_ids]
+      properties:
+        vehicle_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+    VehicleLookup:
+      type: object
+      required: [vehicles, missing_vehicle_ids]
+      properties:
+        vehicles:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehiclePlate'
+        missing_vehicle_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    VehiclePlate:
+      type: object
+      required: [id, license_plate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        license_plate:
+          type: string

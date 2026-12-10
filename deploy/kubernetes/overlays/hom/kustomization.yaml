@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: atendimento
+
+resources:
+  - ../../base
+
+images:
+  - name: atendimento
+    newName: 121754142617.dkr.ecr.us-east-1.amazonaws.com/mecanica/atendimento
+    newTag: pending
+
+configMapGenerator:
+  - name: atendimento-runtime
+    behavior: merge
+    literals:
+      - ASPNETCORE_ENVIRONMENT=Staging
+      - Runtime__Environment=hom
+      - Runtime__DatabaseSecretId=/mecanica/hom/database/atendimento
+      - Runtime__JwtSecretId=/mecanica/hom/base/jwt
+      - Jwt__Issuer=mecanica-hom-auth
+      - Jwt__Audience=mecanica-hom-api

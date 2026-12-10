@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - service-gateway.yaml
+  - service-account.yaml
+
+configMapGenerator:
+  - name: atendimento-runtime
+    literals:
+      - AWS_REGION=us-east-1
+      - AWS_EC2_METADATA_DISABLED=true
+      - Kestrel__Endpoints__Http__Url=http://+:8080
+      - Kestrel__Endpoints__Internal__Url=https://+:8443
+      - Kestrel__Endpoints__Internal__Certificate__Path=/var/run/secrets/mecanica/internal-tls/tls.crt
+      - Kestrel__Endpoints__Internal__Certificate__KeyPath=/var/run/secrets/mecanica/internal-tls/tls.key

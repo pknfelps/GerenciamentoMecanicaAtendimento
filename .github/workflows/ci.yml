@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Service CI
+    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-service-ci.yml@5d4a819e6a1a1049221c52551ba303636da13637
+    with:
+      solution: GerenciamentoMecanicaAtendimento.slnx
+      assembly: GerenciamentoMecanicaAtendimento
+      saga_sqs: false
+      sonar_project_key: ${{ vars.SONAR_PROJECT_KEY }}
+      sonar_organization: ${{ vars.SONAR_ORGANIZATION }}
+      kubernetes_overlays: |
+        deploy/kubernetes/overlays/hom
+        deploy/kubernetes/overlays/prd
+      openapi_projects: '{"atendimento":"src/GerenciamentoMecanicaAtendimento/GerenciamentoMecanicaAtendimento.csproj"}'
+      dockerfiles: Dockerfile
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

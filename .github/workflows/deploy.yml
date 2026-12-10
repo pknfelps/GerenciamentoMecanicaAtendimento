@@ -1,6 +1,8 @@
 name: Deploy
 
 on:
+  push:
+    branches: [develop, main]
   workflow_dispatch:
     inputs:
       environment:
@@ -12,14 +14,27 @@ on:
         description: Lock receipt provided by the coordinating operation
         type: string
 
-permissions: {}
+permissions:
+  actions: read
+  pull-requests: read
+  contents: read
+  id-token: write
 
 jobs:
-  selecionar-develop:
-    name: Selecionar develop para Hom
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Indicar a branch do ambiente
-        run: |
-          echo '::error::Em Use workflow from, selecione a branch develop para executar em Hom.'
-          exit 1
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+        ((github.ref == 'refs/heads/develop' && vars.DEPLOY_AUTO_HOM == 'true') ||
+         (github.ref == 'refs/heads/main' && vars.DEPLOY_AUTO_PRD == 'true')))
+    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-service-deploy.yml@1dc4f1aba35ce56386d4ac7b9171e3c081440724
+    with:
+      environment: ${{ inputs.environment || (github.ref == 'refs/heads/develop' && 'hom' || 'prd') }}
+      ecr_repository: mecanica/atendimento
+      openapi_component: atendimento
+      dockerfile: Dockerfile
+      overlay: deploy/kubernetes/overlays/${{ inputs.environment || (github.ref == 'refs/heads/develop' && 'hom' || 'prd') }}
+      namespace: atendimento
+      deployment: atendimento
+      container: atendimento
+      environment_lock: ${{ inputs.environment_lock || '' }}

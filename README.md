@@ -12,6 +12,8 @@ psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=mecanica_atendiment
 
 Use um database vazio com os papéis de inicialização e aplicação provisionados. O SQL instala os cadastros educacionais, a FK local e o controle de revisões de acesso do cliente. O segundo arquivo concede a `mecanica_atendimento_app` os acessos usados pelos repositórios. Configure a conexão da aplicação com esse papel no database de Atendimento. Para desenvolvimento com um único usuário local, aplique `sql/Init.sql` como o proprietário do database.
 
+O workflow de deploy usa os SQLs deste repositório, na mesma revisão da aplicação, para rodar o Job PostgreSQL antes do rollout. O Job aplica `sql/Init.sql` e `sql/GrantApplicationAccess.sql` com o papel de inicialização e executa `sql/VerifyReadiness.sql` com o papel de aplicação. Ao alterar a consulta de readiness da aplicação, atualize a verificação SQL junto.
+
 | Variável de ambiente | Finalidade |
 | --- | --- |
 | `ConnectionStrings__DefaultConnection` | Conexão ao PostgreSQL de Atendimento |

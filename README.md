@@ -69,3 +69,8 @@ O filtro exclui assemblies de teste e dependências externas. O código marcado 
 ## Consultas internas
 
 O [OpenAPI das consultas internas](contracts/http/v1/attendance.openapi.yaml) descreve as respostas completas de clientes e veículos e o lote de placas para o Compositor. O lote aceita até 100 UUIDs, agrupa duplicatas e devolve os identificadores ausentes separadamente. Consultas individuais sem cadastro retornam uma lista vazia.
+
+
+## Descarte
+
+O fluxo manual de remoção de workloads e recursos próprios está descrito em [Descarte do ambiente](deploy/DESTROY.md).

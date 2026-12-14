@@ -1,0 +1,5 @@
+## Descarte do ambiente — REQ-09-13
+
+Use o workflow `Destroy` com o ambiente explícito. Ele exige Gateway/VPC Link ausentes, remove somente o overlay de Atendimento, aguarda os filhos e confirma a ausência dos recursos do workload. O namespace fica com a base; o database PostgreSQL é descartado pelo proprietário Banco de Dados depois dos consumidores.
+
+O descarte é manual, com `develop → hom` e `main → prd`. As etapas comuns e verificações ficam fixadas por SHA em Infraestrutura; publique essa revisão e aplique bootstrap/base atualizados antes da próxima rodada. A identidade de conferência é somente leitura e não amplia o acesso de edição do workload. Remanescentes em exclusão, respostas inválidas ou falhas de acesso interrompem o avanço e são registrados para retomada. As fases de dados conservam plano salvo, aprovação e nova conferência antes do apply; os recursos persistentes ficam fora do plano. [Ordem e contrato de descarte](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/develop/operations/environment-removal.md).

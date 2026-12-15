@@ -1,82 +1,207 @@
 # Atendimento
 
-O serviço administra clientes e veículos da oficina. A solução usa .NET 10 e PostgreSQL com um database de Atendimento. O vínculo é local em `vehicles.customer_document → customers.document`.
+## Responsabilidade
 
-## Topologia e propriedade
+O serviço administra clientes e veículos da oficina em .NET 10 e no database PostgreSQL `mecanica_atendimento`. Mantém `customers`, `vehicles` e o controle de sincronização de acesso `customer_access_sync`. O vínculo cadastral é local: `vehicles.customer_document → customers.document`. OS e os demais serviços correlacionam os cadastros por UUID, sem consultar diretamente este banco.
 
-[Visão geral da arquitetura](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/README.md) · [Topologia e propriedade](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/topologia.md) · [Integrações HTTP/SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/integracoes.md) · [Guia de SQS local e resultados](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/local/saga/README.md).
+O [schema e a carga educacional](sql/Init.sql) pertencem a Atendimento. BancoDados provisiona a instância RDS, o database e os papéis `mecanica_atendimento_init` e `mecanica_atendimento_app`; o deploy de Atendimento aplica seu próprio SQL. O serviço mantém imagem, Deployment, Services, ServiceAccount e overlays do namespace `atendimento`.
 
-Este repositório mantém imagem, Deployment, Services, ServiceAccount e overlays de `atendimento`, além do schema e da carga inicial no database `mecanica_atendimento`. BancoDados provisiona RDS/database/papéis; Infraestrutura mantém cluster, namespace, Pod Identity e ingresso. Atendimento não possui fila de integração. Seus testes HTTP/PostgreSQL seguem as instruções deste README; o guia SQS central é referência da integração dos demais participantes, sem adicionar consumidor a Atendimento.
+## Arquitetura e integrações
 
-## Build e preparação do banco
+[Visão geral da Fase 4](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/README.md) · [Topologia e proprietários](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/topologia.md) · [Integrações HTTP/Invoke/SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/integracoes.md)
 
-~~~bash
-dotnet build GerenciamentoMecanicaAtendimento.slnx -c Release
-psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=mecanica_atendimento \
-  --username=mecanica_atendimento_init --file=sql/Init.sql --file=sql/GrantApplicationAccess.sql
-~~~
-
-Use um database vazio com os papéis de inicialização e aplicação provisionados. O SQL instala os cadastros educacionais, a FK local e o controle de revisões de acesso do cliente. O segundo arquivo concede a `mecanica_atendimento_app` os acessos usados pelos repositórios. Configure a conexão da aplicação com esse papel no database de Atendimento. Para desenvolvimento com um único usuário local, aplique `sql/Init.sql` como o proprietário do database.
-
-O workflow de deploy usa os SQLs deste repositório, na mesma revisão da aplicação, para rodar o Job PostgreSQL antes do rollout. O Job aplica `sql/Init.sql` e `sql/GrantApplicationAccess.sql` com o papel de inicialização e executa `sql/VerifyReadiness.sql` com o papel de aplicação. Ao alterar a consulta de readiness da aplicação, atualize a verificação SQL junto.
-
-| Variável de ambiente | Finalidade |
+| Integração | Contrato e comportamento |
 | --- | --- |
-| `ConnectionStrings__DefaultConnection` | Conexão ao PostgreSQL de Atendimento |
-| `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` | Validação do JWT atual de Mechanic. A chave vem da configuração do ambiente |
-| `CustomerAccess__InvocationEndpoint` | Endpoint do emulador de Invoke em desenvolvimento, com padrão `http://127.0.0.1:3002` |
-| `Runtime__Environment` | Em AWS, `hom` ou `prd` seleciona o alias `live` correspondente da AuthFunction |
+| Mecânico → Atendimento | JWT `Mechanic` nas operações de clientes/veículos. O Gateway usa listener NLB 8081 → NodePort 30081 → Pod HTTP 8080. |
+| OS → Atendimento | Consultas individuais de cliente/veículo por `id`, para conferir existência, situação e vínculo cadastral. |
+| Compositor → Atendimento | Consultas individuais e busca de veículo por placa; o lote de placas é exclusivo de sua ServiceAccount. |
+| Pagamento → Atendimento | Consulta individual de cliente por `id`, conforme a autorização interna; não recebe acesso à listagem geral ou ao lote de veículos. |
+| Atendimento → AuthFunction | Invoke privado no alias `live` do ambiente, após a confirmação da alteração local do cadastro, para criar/atualizar/revogar o acesso do cliente. |
 
-~~~bash
+As chamadas internas usam `https://atendimento.atendimento.svc.cluster.local:8443`, token de ServiceAccount com audiência `mecanica:atendimento` e validação/autorizações via TokenReview. Os nomes autorizados estão em [WorkloadAuthorization.cs](src/GerenciamentoMecanicaAtendimento/Infrastructure/Authentication/WorkloadAuthorization.cs). O JWT do mecânico continua sendo validado na entrada; cabeçalhos de identidade do Gateway, quando presentes, precisam corresponder à identidade assinada.
+
+### Papel na coreografia e regras cadastrais
+
+Atendimento participa por consultas HTTP: OS verifica o cadastro antes de abrir a ordem, e o Compositor complementa as leituras dos serviços. Atendimento não possui fila de integração, outbox SQS ou worker da Saga. A coreografia mantém os efeitos de OS, Catálogo e Estoque e Pagamento junto aos dados de cada proprietário, com confirmações para liberar o avanço. [Sucesso, revisão, recusa e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/saga.md).
+
+O cadastro, a alteração de nome/e-mail e a exclusão do cliente registram uma revisão local de sincronização antes do Invoke. `503 CUSTOMER_ACCESS_SYNC_PENDING` indica que o efeito cadastral pode já estar confirmado: a mesma operação deve ser repetida para recuperar a revisão pendente. [Implementação da sincronização](src/GerenciamentoMecanicaAtendimento/Application/CustomerService.cs).
+
+O PATCH de cliente atualiza nome, telefone e e-mail; o de veículo atualiza marca, modelo e ano. Documento e placa identificam os cadastros e não são alterados por essas operações. A FK impede excluir um cliente enquanto existirem veículos vinculados. Consultas sem registros correspondentes retornam uma lista vazia.
+
+## Como executar localmente
+
+Pré-requisitos: SDK .NET 10, PostgreSQL e `psql` no PATH. A versão de referência do ambiente/testes Docker é PostgreSQL 16.15. Para os testes com Testcontainers, mantenha o Docker em modo Linux iniciado; também é possível usar um database local descartável, conforme a seção de testes. Os comandos desta seção são PowerShell, executados na raiz deste repositório.
+
+### Preparar um database vazio e a carga
+
+Em uma instância PostgreSQL local descartável, crie os papéis e o database com a credencial administrativa dessa instância. Os nomes abaixo devem estar disponíveis; as senhas são exemplos exclusivos do ensaio local.
+
+```powershell
+$env:PGHOST = '127.0.0.1'
+$env:PGPORT = '5432' # Ajuste à porta da instância local.
+psql -X --username postgres --dbname postgres --set=ON_ERROR_STOP=1
+```
+
+No console `psql`, execute:
+
+```sql
+CREATE ROLE mecanica_atendimento_init LOGIN PASSWORD 'atendimento-init-local';
+CREATE ROLE mecanica_atendimento_app LOGIN PASSWORD 'atendimento-app-local';
+CREATE DATABASE mecanica_atendimento OWNER mecanica_atendimento_init;
+\q
+```
+
+De volta ao PowerShell, aplique o schema, os seeds e os grants em uma transação:
+
+```powershell
+$env:PGUSER = 'mecanica_atendimento_init'
+$env:PGPASSWORD = 'atendimento-init-local'
+psql -X --set=ON_ERROR_STOP=1 --single-transaction --dbname=mecanica_atendimento --file=sql/Init.sql --file=sql/GrantApplicationAccess.sql
+if ($LASTEXITCODE -ne 0) { throw 'Falha na inicialização do database vazio.' }
+$env:PGUSER = 'mecanica_atendimento_app'
+$env:PGPASSWORD = 'atendimento-app-local'
+psql -X --set=ON_ERROR_STOP=1 --dbname=mecanica_atendimento --file=sql/VerifyReadiness.sql
+if ($LASTEXITCODE -ne 0) { throw 'O papel da aplicação não acessa o schema.' }
+Remove-Item Env:PGPASSWORD
+```
+
+`Init.sql` é uma carga para database vazio, não uma migração reaplicável. Os seeds incluem o cliente `445b6ba5-523b-426f-9aaa-164754c203ca` em `Active` e o veículo `60ec3776-ac80-47b4-a3a3-dd21e3e15361`, placa `CVC2025`, ligado ao documento desse cliente. O papel app recebe os grants mínimos de [GrantApplicationAccess.sql](sql/GrantApplicationAccess.sql), incluindo o registro de revisão de acesso.
+
+### Configurar e iniciar o host
+
+```powershell
+$env:ConnectionStrings__DefaultConnection = "Host=127.0.0.1;Port=$env:PGPORT;Database=mecanica_atendimento;Username=mecanica_atendimento_app;Password=atendimento-app-local;SSL Mode=Disable"
+$env:Jwt__Issuer = 'attendance-local'
+$env:Jwt__Audience = 'attendance-local'
+$env:Jwt__Key = 'attendance-local-only-key-at-least-32-characters'
+$env:CustomerAccess__InvocationEndpoint = 'http://127.0.0.1:3002'
+Remove-Item Env:Runtime__Environment,Env:Runtime__DatabaseSecretId,Env:Runtime__JwtSecretId -ErrorAction SilentlyContinue
+dotnet restore GerenciamentoMecanicaAtendimento.slnx
 dotnet run --project src/GerenciamentoMecanicaAtendimento --no-launch-profile -- --urls http://127.0.0.1:8080
-~~~
+```
 
-Use `GET /health/startup` para confirmar que a configuração inicial foi carregada e `GET /health/live` para conferir se o processo responde. `GET /health/ready` confere se o usuário da aplicação consegue acessar o schema de Atendimento no PostgreSQL.
+Use as referências `Runtime__*` somente no modo AWS com suas permissões/Secrets. O exemplo local fornece banco/JWT diretamente e não faz consulta de Secrets Manager. `SSL Mode=Disable` se limita ao PostgreSQL local deste ensaio; no RDS a aplicação valida CA e hostname.
 
-## Imagem e Kubernetes
+| Configuração | Finalidade |
+| --- | --- |
+| `ConnectionStrings__DefaultConnection` | Database e papel app locais. |
+| `Jwt__Issuer`, `Jwt__Audience`, `Jwt__Key` | Validação HS256; chave com pelo menos 32 caracteres. Os valores acima não são credenciais do ambiente AWS. |
+| `CustomerAccess__InvocationEndpoint` | Emulador Invoke local da AuthFunction, limitado a HTTP em loopback/host de desenvolvimento. Padrão 3002. |
+| `Runtime__Environment` | Em AWS, `hom`/`prd` seleciona o alias Auth correspondente. |
+| `Runtime__DatabaseSecretId`, `Runtime__JwtSecretId` | Em AWS, referências dos dois Secrets lidos na inicialização. |
 
-~~~bash
+As leituras e probes abaixo funcionam sem iniciar a AuthFunction. Alterações de cliente usam a sincronização por Invoke: prepare o emulador Auth para testar esse caminho ou espere `503 CUSTOMER_ACCESS_SYNC_PENDING` depois da gravação local. Os testes do serviço substituem essa integração por respostas simuladas, sem chamar a AWS.
+
+### Verificar probes e consultar a carga
+
+Em outro terminal, as três chamadas devem retornar `Healthy`, HTTP 200, após o schema estar acessível:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/health/startup
+Invoke-RestMethod http://127.0.0.1:8080/health/live
+Invoke-RestMethod http://127.0.0.1:8080/health/ready
+```
+
+Startup/live verificam o processo; ready verifica o acesso a `customers`, `vehicles` e `customer_access_sync`. Para consultar com o perfil Mechanic no ensaio local, gere um JWT curto com os mesmos issuer/audience/chave do host:
+
+```powershell
+function ConvertTo-LocalBase64Url([byte[]]$Value) {
+    [Convert]::ToBase64String($Value).TrimEnd('=').Replace('+','-').Replace('/','_')
+}
+$localKey = 'attendance-local-only-key-at-least-32-characters'
+$localHeader = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes('{"alg":"HS256","typ":"JWT"}'))
+$localClaims = @{ sub=[guid]::NewGuid().ToString(); role='Mechanic'; iss='attendance-local'; aud='attendance-local'; exp=[DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds() } | ConvertTo-Json -Compress
+$localPayload = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes($localClaims))
+$localUnsigned = "$localHeader.$localPayload"
+$localSigner = [Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($localKey))
+try { $localSignature = ConvertTo-LocalBase64Url ($localSigner.ComputeHash([Text.Encoding]::UTF8.GetBytes($localUnsigned))) }
+finally { $localSigner.Dispose() }
+$localHeaders = @{ Authorization="Bearer $localUnsigned.$localSignature" }
+Invoke-RestMethod 'http://127.0.0.1:8080/Customers?id=445b6ba5-523b-426f-9aaa-164754c203ca' -Headers $localHeaders | Select-Object id,status
+Invoke-RestMethod 'http://127.0.0.1:8080/Vehicles?licensePlate=CVC2025' -Headers $localHeaders | Select-Object id,licensePlate,customerDocument
+```
+
+As consultas devem retornar HTTP 200 e uma lista com o cliente `Active` e o veículo `CVC2025`, com os UUIDs do seed. O documento do veículo corresponde ao documento do cliente. Sem Bearer, `/Customers` retorna 401. Esse JWT é uma ferramenta do ambiente local; em Hom/Prd a autenticação é feita pela AuthFunction. Encerre o host com `Ctrl+C` ao terminar.
+
+## Contratos da API
+
+| Operações | Contrato e autorização |
+| --- | --- |
+| `POST/GET /Customers`, `PATCH/DELETE /Customers/{id}` | Cadastro e consulta de clientes. Escrita requer `Mechanic`; consultas autorizam também os chamadores internos previstos. |
+| `POST/GET /Vehicles`, `PATCH/DELETE /Vehicles/{id}` | Cadastro e consulta de veículos; filtros `id`/`licensePlate`. Mesmo perfil de escrita, com consultas internas limitadas. |
+| `POST /internal/vehicles/lookup` | Lote exclusivo do Compositor, até 100 UUIDs válidos, deduplicando pedidos e separando `missing_vehicle_ids`. |
+
+O [OpenAPI interno versionado](contracts/http/v1/attendance.openapi.yaml) detalha as consultas usadas pelos serviços. O contrato público é gerado do código por [PublicOpenApi.cs](src/GerenciamentoMecanicaAtendimento/PublicOpenApi.cs): exclui `/internal/*` e `/health/*`, declara Bearer e é publicado pelo workflow como `openapi-<sha>`.
+
+Para inspecionar o contrato local, com as variáveis do host configuradas e o host encerrado:
+
+```powershell
+$attendanceOpenApi = Join-Path (Get-Location) 'artifacts/openapi/atendimento'
+dotnet build src/GerenciamentoMecanicaAtendimento/GerenciamentoMecanicaAtendimento.csproj -c Release -p:OpenApiGenerateDocuments=true "-p:OpenApiDocumentsDirectory=$attendanceOpenApi"
+```
+
+O resultado é `artifacts/openapi/atendimento/openapi.json`, OpenAPI 3.0. A entrega deve preservar esse artefato da revisão publicada e apontá-lo na release. Ainda não há contrato/release definitiva vinculado neste README. A coleção Postman central prevista em Infraestrutura depende da REQ-11-09, e o Swagger estático da release da REQ-11-10; esses links serão adicionados quando os alvos forem publicados.
+
+## Build e deploy
+
+[Dockerfile](Dockerfile) · [Deployment](deploy/kubernetes/base/deployment.yaml) · [Services/ServiceAccount/configuração](deploy/kubernetes/base) · [Overlay Hom](deploy/kubernetes/overlays/hom) · [Overlay Prd](deploy/kubernetes/overlays/prd)
+
+```powershell
+dotnet build GerenciamentoMecanicaAtendimento.slnx -c Release
 docker build -t mecanica/atendimento:local .
 kubectl kustomize deploy/kubernetes/overlays/hom
 kubectl kustomize deploy/kubernetes/overlays/prd
-~~~
+```
 
-Os overlays usam o namespace e o ServiceAccount `atendimento`. O deploy substitui o marcador `pending` pelo digest da imagem publicada em `mecanica/atendimento`.
+| Workflow | Finalidade e entrada |
+| --- | --- |
+| [CI](.github/workflows/ci.yml) | PRs para develop/main: build, testes/cobertura, SonarQube Cloud, manifestos, Dockerfile e OpenAPI por workflow reutilizável fixado em SHA. Atendimento usa `saga_sqs: false`. |
+| [Deploy](.github/workflows/deploy.yml) | Manual por ambiente ou automático de push quando `DEPLOY_AUTO_HOM`/`DEPLOY_AUTO_PRD` estiver habilitado. Consome a revisão/CI aprovada, publica/reutiliza imagem por digest, inicializa o schema e verifica rollout no namespace próprio. |
+| [Destroy](.github/workflows/destroy.yml) | Manual, somente fase `workload`, depois de Gateway/VPC Link removidos. Retira os recursos da aplicação e preserva o namespace da base. [Procedimento](deploy/DESTROY.md). |
 
-O ConfigMap fornece configurações do ambiente e os identificadores dos Secrets. A aplicação lê `/mecanica/<ambiente>/database/atendimento` e `/mecanica/<ambiente>/base/jwt` via Pod Identity ao iniciar. A associação da identidade pertence à Infraestrutura. A imagem usa a CA regional do RDS para validar o certificado e o hostname do banco.
+`develop → hom` e `main → prd`. O deploy usa `mecanica/atendimento`, substitui `pending` pelo digest e opera namespace/Deployment/ServiceAccount `atendimento`. `AWS_ROLE_ARN` e `AWS_REGION` são configurações do Environment; OIDC identifica a pipeline, e Pod Identity identifica o runtime. A base mantém namespace, TLS, NetworkPolicy, associação AWS e listener/target group; os Services do proprietário recebem a entrada NodePort e HTTPS interno.
 
-## Cadastro e leitura
+No Hom, o runtime lê `/mecanica/hom/database/atendimento` e `/mecanica/hom/base/jwt` na inicialização; Prd usa referências equivalentes do seu overlay. A imagem inclui a CA regional do RDS. O Job de schema do deploy aplica `Init.sql`/`GrantApplicationAccess.sql` e verifica o acesso com [VerifyReadiness.sql](sql/VerifyReadiness.sql) antes do rollout. Mudanças na readiness devem manter essa consulta coerente. A revisão exata dos workflows reutilizáveis está no chamador versionado deste repositório.
 
-- `POST /Customers`, `GET /Customers`, `PATCH /Customers/{id}` e `DELETE /Customers/{id}` mantêm o contrato da API anterior. A consulta por `id` devolve o cadastro completo, incluindo `status`.
-- `POST /Vehicles`, `GET /Vehicles`, `PATCH /Vehicles/{id}` e `DELETE /Vehicles/{id}` mantêm o contrato da API anterior. A consulta por `id` inclui `customerDocument` para conferir o vínculo. A busca por `licensePlate` normaliza a placa.
-- O PATCH de cliente atualiza nome, telefone e e-mail. O PATCH de veículo atualiza marca, modelo e ano. A FK protege clientes que ainda possuem veículos.
-- O cadastro, a alteração de nome ou e-mail e a revogação sincronizam o registro de acesso após a transação local. Um `503 CUSTOMER_ACCESS_SYNC_PENDING` indica que a mesma operação pode ser repetida para confirmar a sincronização.
+## Testes e evidências
 
-## Testes
+```powershell
+dotnet test GerenciamentoMecanicaAtendimento.slnx -c Release --logger 'trx;LogFileName=atendimento.trx' --results-directory artifacts/test-results
+```
 
-~~~bash
-dotnet test GerenciamentoMecanicaAtendimento.slnx -c Release
-~~~
+A suíte cobre domínio, casos de uso, HTTP, autorização, persistência e integração com Auth simulada. Por padrão, os testes CRUD usam PostgreSQL 16.15 descartável via Testcontainers. Como alternativa, prepare outro database **vazio e descartável** e os papéis init/app na instância local; não use o database já inicializado do exemplo do host:
 
-Os testes HTTP com persistência usam PostgreSQL 16.15 descartável via Testcontainers. Eles aplicam o schema e os grants, executam os repositórios com as permissões de aplicação e simulam a resposta da AuthFunction. Para usar uma instância local, aponte `ATTENDANCE_TEST_DB_CONNECTION` para a conexão de inicialização de um database descartável e vazio. Defina também `ATTENDANCE_TEST_APP_DB_CONNECTION` para exercitar o papel de aplicação provisionado nesse database.
+```powershell
+psql -X --username postgres --dbname postgres --set=ON_ERROR_STOP=1 --command 'CREATE DATABASE atendimento_tests OWNER mecanica_atendimento_init;'
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar o database descartável dos testes.' }
+$env:ATTENDANCE_TEST_DB_CONNECTION = "Host=127.0.0.1;Port=$env:PGPORT;Database=atendimento_tests;Username=mecanica_atendimento_init;Password=atendimento-init-local"
+$env:ATTENDANCE_TEST_APP_DB_CONNECTION = "Host=127.0.0.1;Port=$env:PGPORT;Database=atendimento_tests;Username=mecanica_atendimento_app;Password=atendimento-app-local"
+dotnet test GerenciamentoMecanicaAtendimento.slnx -c Release --logger 'trx;LogFileName=atendimento.trx' --results-directory artifacts/test-results
+```
+
+Crie `atendimento_tests` vazio com proprietário init antes do comando, sem aplicar o schema: a suíte o instala e aplica os grants. Uma segunda execução exige outro database vazio. Remova `ATTENDANCE_TEST_DB_CONNECTION` e `ATTENDANCE_TEST_APP_DB_CONNECTION` da sessão para voltar ao Testcontainers. Os testes validam a aplicação com o papel app quando essa conexão está configurada. Atendimento não usa `SAGA_SQS_TEST_MANIFEST`.
 
 ### Cobertura de linhas
 
-Com o `dotnet-coverage` disponível e as dependências locais dos testes acima em execução, rode na raiz:
+O mínimo exigido é **80% das linhas de produção de Atendimento**. O filtro [coverage.config.xml](coverage.config.xml) mede somente `GerenciamentoMecanicaAtendimento.dll`, excluindo testes/dependências e código marcado como gerado. Com `dotnet-coverage` disponível e as dependências da rodada preparadas:
 
-```sh
+```powershell
 dotnet build GerenciamentoMecanicaAtendimento.slnx -c Release
-dotnet-coverage collect "dotnet test GerenciamentoMecanicaAtendimento.slnx -c Release --no-build --no-restore" --settings coverage.config.xml --output artifacts/coverage/Atendimento.cobertura.xml --output-format cobertura
+dotnet-coverage collect "dotnet test GerenciamentoMecanicaAtendimento.slnx -c Release --no-build --no-restore --logger trx --results-directory artifacts/test-results" --settings coverage.config.xml --output artifacts/coverage/Atendimento.cobertura.xml --output-format cobertura
 ```
 
-O relatório Cobertura conta as linhas executáveis e cobertas do assembly `GerenciamentoMecanicaAtendimento`.
-O filtro exclui assemblies de teste e dependências externas. O código marcado como gerado também fica fora da medição.
+O relatório informa linhas executáveis/cobertas e o percentual. Testes ignorados ou relatório ausente não substituem a evidência exigida. Quando usar a conexão externa dos testes, cada coleta também precisa começar com database vazio.
 
-## Consultas internas
+### Verificação local e versão entregue
 
-O [OpenAPI das consultas internas](contracts/http/v1/attendance.openapi.yaml) descreve as respostas completas de clientes e veículos e o lote de placas para o Compositor. O lote aceita até 100 UUIDs, agrupa duplicatas e devolve os identificadores ausentes separadamente. Consultas individuais sem cadastro retornam uma lista vazia.
+[Registro da verificação local da REQ-11-02](docs/evidencias/req-11-02-verificacao-local.md) documenta o build, testes/cobertura, probes, consultas autenticadas e OpenAPI gerado, com versões e limites da rodada. É evidência local de desenvolvimento; o vínculo definitivo de release e o registro de deploy em Hom permanecem pendentes.
 
+| Evidência da entrega | Estado e origem |
+| --- | --- |
+| Release/tag e commit integrado | Pendente de publicação da versão entregue; não há link de release definitiva neste README. |
+| Cobertura preservada da release | Pendente; a CI produz `coverage-<sha>` com Cobertura, XML Visual Studio, resumo e TRX. A rodada local está no registro acima. |
+| OpenAPI da release | Pendente; `openapi-<sha>` vem do código da revisão testada e deve ser preservado na entrega. |
+| Imagem e deploy | Pendente de vínculo ao deploy da versão: digest, ambiente, SHA integrado/testado, execução/tentativa e rollout. O workflow registra `service-deploy.json` no artefato `deploy-atendimento-<ambiente>-<sha>-<tentativa>`. |
+| Postman e Swagger centrais | Pendentes de REQ-11-09/REQ-11-10; o endpoint do Gateway só é válido para o ambiente atualmente provisionado. |
 
-## Descarte
-
-O fluxo manual de remoção de workloads e recursos próprios está descrito em [Descarte do ambiente](deploy/DESTROY.md).
+O [modelo/checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a conferência da versão. Os links de Infraestrutura usam o commit local conferido e ficam acessíveis no GitHub após sua publicação. A evidência integrada de cobertura/deploy segue REQ-06/REQ-08 e a conferência final REQ-11-11; esta documentação mantém explícitas as pendências.

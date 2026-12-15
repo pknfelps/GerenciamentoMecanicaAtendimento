@@ -4,9 +4,9 @@ O serviço administra clientes e veículos da oficina. A solução usa .NET 10 e
 
 ## Topologia e propriedade
 
-[Topologia e propriedade dos recursos da Fase 4](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/c46a44eff6b198a08edb62f0ee91141c5872dcda/docs/arquitetura/topologia.md).
+[Visão geral da arquitetura](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/README.md) · [Topologia e propriedade](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/topologia.md) · [Integrações HTTP/SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/integracoes.md) · [Guia de SQS local e resultados](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/local/saga/README.md).
 
-Este repositório mantém imagem, Deployment, Services, ServiceAccount e overlays de `atendimento`, além do schema e da carga inicial no database `mecanica_atendimento`. BancoDados provisiona RDS/database/papéis; Infraestrutura mantém cluster, namespace, Pod Identity e ingresso. Atendimento não possui fila de integração.
+Este repositório mantém imagem, Deployment, Services, ServiceAccount e overlays de `atendimento`, além do schema e da carga inicial no database `mecanica_atendimento`. BancoDados provisiona RDS/database/papéis; Infraestrutura mantém cluster, namespace, Pod Identity e ingresso. Atendimento não possui fila de integração. Seus testes HTTP/PostgreSQL seguem as instruções deste README; o guia SQS central é referência da integração dos demais participantes, sem adicionar consumidor a Atendimento.
 
 ## Build e preparação do banco
 

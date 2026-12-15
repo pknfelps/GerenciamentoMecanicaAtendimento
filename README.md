@@ -196,6 +196,8 @@ O relatório informa linhas executáveis/cobertas e o percentual. Testes ignorad
 
 [Registro da verificação local da REQ-11-02](docs/evidencias/req-11-02-verificacao-local.md) documenta o build, testes/cobertura, probes, consultas autenticadas e OpenAPI gerado, com versões e limites da rodada. É evidência local de desenvolvimento; o vínculo definitivo de release e o registro de deploy em Hom permanecem pendentes.
 
+A revalidação completa com Docker/PostgreSQL 16.15 aprovou os **179 testes, sem falhos ou ignorados**, com **89,84% de cobertura de linhas**. O registro distingue essa execução da conferência inicial com PostgreSQL 18.3 e preserva os relatórios das duas rodadas.
+
 | Evidência da entrega | Estado e origem |
 | --- | --- |
 | Release/tag e commit integrado | Pendente de publicação da versão entregue; não há link de release definitiva neste README. |

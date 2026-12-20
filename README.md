@@ -2,6 +2,12 @@
 
 O serviço administra clientes e veículos da oficina. A solução usa .NET 10 e PostgreSQL com um database de Atendimento. O vínculo é local em `vehicles.customer_document → customers.document`.
 
+## Topologia e propriedade
+
+[Topologia e propriedade dos recursos da Fase 4](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/c46a44eff6b198a08edb62f0ee91141c5872dcda/docs/arquitetura/topologia.md).
+
+Este repositório mantém imagem, Deployment, Services, ServiceAccount e overlays de `atendimento`, além do schema e da carga inicial no database `mecanica_atendimento`. BancoDados provisiona RDS/database/papéis; Infraestrutura mantém cluster, namespace, Pod Identity e ingresso. Atendimento não possui fila de integração.
+
 ## Build e preparação do banco
 
 ~~~bash
@@ -69,3 +75,8 @@ O filtro exclui assemblies de teste e dependências externas. O código marcado 
 ## Consultas internas
 
 O [OpenAPI das consultas internas](contracts/http/v1/attendance.openapi.yaml) descreve as respostas completas de clientes e veículos e o lote de placas para o Compositor. O lote aceita até 100 UUIDs, agrupa duplicatas e devolve os identificadores ausentes separadamente. Consultas individuais sem cadastro retornam uma lista vazia.
+
+
+## Descarte
+
+O fluxo manual de remoção de workloads e recursos próprios está descrito em [Descarte do ambiente](deploy/DESTROY.md).

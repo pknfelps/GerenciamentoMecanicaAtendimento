@@ -3,11 +3,11 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY src/GerenciamentoMecanicaAtendimento/GerenciamentoMecanicaAtendimento.csproj ./
-RUN dotnet restore GerenciamentoMecanicaAtendimento.csproj
+COPY src/GerenciamentoMecanicaAtendimento/GerenciamentoMecanicaAtendimento.csproj src/GerenciamentoMecanicaAtendimento/
+RUN dotnet restore src/GerenciamentoMecanicaAtendimento/GerenciamentoMecanicaAtendimento.csproj
 
-COPY src/GerenciamentoMecanicaAtendimento/ ./
-RUN dotnet publish GerenciamentoMecanicaAtendimento.csproj \
+COPY src/ src/
+RUN dotnet publish src/GerenciamentoMecanicaAtendimento/GerenciamentoMecanicaAtendimento.csproj \
     -c Release -o /app/publish --no-restore -p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

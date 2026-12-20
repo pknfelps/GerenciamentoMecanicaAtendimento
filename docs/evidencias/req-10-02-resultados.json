@@ -1,0 +1,44 @@
+{
+  "requirement": "REQ-10-02",
+  "scope": "Atendimento",
+  "completion_date": "2026-12-19",
+  "full_suite": [
+    {
+      "total": 190,
+      "executed": 190,
+      "passed": 190,
+      "failed": 0,
+      "notExecuted": 0
+    }
+  ],
+  "coverage": {
+    "covered": 1172,
+    "valid": 1288,
+    "line_rate": 0.9099378881987578,
+    "packages": [
+      {
+        "line-rate": "0.9099378881987578",
+        "branch-rate": "0.7231096911608094",
+        "complexity": "1026",
+        "name": "GerenciamentoMecanicaAtendimento"
+      }
+    ]
+  },
+  "shared_source_sha256": "2b0ed5420110993ca690961450841c4b9971fd544abc24d6d3ecb98da36bb832",
+  "shared_tests_sha256": "97cad2d8bfa52f4c13f66603e9445b58e734b7b74e6f59b306fc70cd39bf07e9",
+  "manifest_validation": [
+    {
+      "component": "atendimento",
+      "environment": "hom",
+      "result": "passed"
+    },
+    {
+      "component": "atendimento",
+      "environment": "prd",
+      "result": "passed"
+    }
+  ],
+  "console_log_examples_from_trx": [],
+  "wire_payloads": "OTLP protobuf received and asserted in loopback; raw payloads not archived",
+  "hom_newrelic": "pending integrated environment; no external ingestion claimed"
+}

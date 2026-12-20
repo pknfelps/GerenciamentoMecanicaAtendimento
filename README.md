@@ -207,3 +207,9 @@ A revalidação completa com Docker/PostgreSQL 16.15 aprovou os **179 testes, se
 | Postman e Swagger centrais | Pendentes de REQ-11-09/REQ-11-10; o endpoint do Gateway só é válido para o ambiente atualmente provisionado. |
 
 O [modelo/checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a conferência da versão. Os links de Infraestrutura usam o commit local conferido e ficam acessíveis no GitHub após sua publicação. A evidência integrada de cobertura/deploy segue REQ-06/REQ-08 e a conferência final REQ-11-11; esta documentação mantém explícitas as pendências.
+
+## Instrumentação dos fluxos HTTP
+
+Verificação local atual da REQ-10-02: **190 testes completos aprovados, zero falhos/ignorados; 90,99% de cobertura**.
+
+O [guia de observabilidade](docs/observabilidade.md) descreve identidade, configuração OTLP, propagação W3C, sanitização, testes completos e o aceite integrado da próxima subida de Hom. [Evidência da REQ-10-02](docs/evidencias/req-10-02.md).

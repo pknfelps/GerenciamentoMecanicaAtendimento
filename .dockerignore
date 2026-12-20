@@ -4,6 +4,8 @@
 !src/
 !src/GerenciamentoMecanicaAtendimento/
 !src/GerenciamentoMecanicaAtendimento/**
+!src/Shared/
+!src/Shared/ServiceTelemetry.cs
 **/bin
 **/obj
 !deploy/

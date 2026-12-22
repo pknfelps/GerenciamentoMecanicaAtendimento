@@ -194,17 +194,32 @@ O relatório informa linhas executáveis/cobertas e o percentual. Testes ignorad
 
 ### Verificação local e versão entregue
 
-[Registro da verificação local da REQ-11-02](docs/evidencias/req-11-02-verificacao-local.md) documenta o build, testes/cobertura, probes, consultas autenticadas e OpenAPI gerado, com versões e limites da rodada. É evidência local de desenvolvimento; o vínculo definitivo de release e o registro de deploy em Hom permanecem pendentes.
+[Registro da verificação local da REQ-11-02](docs/evidencias/req-11-02-verificacao-local.md) documenta o build, testes/cobertura, probes, consultas autenticadas e OpenAPI gerado, com versões e limites da rodada. É evidência local de desenvolvimento. A evidência do deploy em Hom está registrada abaixo; resta o vínculo definitivo de release.
 
 A revalidação completa com Docker/PostgreSQL 16.15 aprovou os **179 testes, sem falhos ou ignorados**, com **89,84% de cobertura de linhas**. O registro distingue essa execução da conferência inicial com PostgreSQL 18.3 e preserva os relatórios das duas rodadas.
 
 | Evidência da entrega | Estado e origem |
 | --- | --- |
-| Release/tag e commit integrado | Pendente de publicação da versão entregue; não há link de release definitiva neste README. |
-| Cobertura preservada da release | Pendente; a CI produz `coverage-<sha>` com Cobertura, XML Visual Studio, resumo e TRX. A rodada local está no registro acima. |
-| OpenAPI da release | Pendente; `openapi-<sha>` vem do código da revisão testada e deve ser preservado na entrega. |
-| Imagem e deploy | Pendente de vínculo ao deploy da versão: digest, ambiente, SHA integrado/testado, execução/tentativa e rollout. O workflow registra `service-deploy.json` no artefato `deploy-atendimento-<ambiente>-<sha>-<tentativa>`. |
-| Postman e Swagger centrais | Pendentes de REQ-11-09/REQ-11-10; o endpoint do Gateway só é válido para o ambiente atualmente provisionado. |
+| Release/tag e commit integrado | Release definitiva pendente. A revisão implantada em Hom está identificada abaixo. |
+| Cobertura preservada da release | [Relatório da CI em Hom](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50669461103/artifacts/17383103909) conferido. Preservação na release definitiva pendente. |
+| OpenAPI da release | [Contratos da revisão testada](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50669461103/artifacts/17383855552) conferidos, com SHA-256 igual ao da definição de Hom. Vínculo à release definitiva pendente. |
+| Imagem e deploy | Deploy e rollout de [Atendimento](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50827176135/attempts/1) confirmados em Hom. SHA e digest detalhados abaixo. |
+| Postman e Swagger centrais | Coleção central validada em Hom pela REQ-11-09. Pendentes a integração da correção do layout nativo e o Swagger da release (REQ-11-10). |
+
+### Evidências da revisão implantada em Hom (21/12/2026)
+
+Revisão integrada [`2126c479490f61157fe8059fb73caab8d7458ae9`](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/commit/2126c479490f61157fe8059fb73caab8d7458ae9) e revisão testada `aead82578b59d87349147e787274c4430eb33b89`. A [CI do PR #16](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50669461103/attempts/1) foi aprovada com Quality Gate, build, testes, manifestos e publicação do OpenAPI. Os registros originais de deploy correspondem aos SHAs e digests dos workloads conferidos em Hom em 22/12/2026.
+
+| Componente | Testes aprovados | Cobertura de linhas |
+| --- | ---: | ---: |
+| Atendimento | 190, zero falhos/ignorados | 1172/1288 (90,99%) |
+
+- [Artefato de testes e cobertura](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50669461103/artifacts/17383103909), SHA-256 do ZIP `e267040a87bab391bbe1d7738505ccabace8083d05c02dbe2b7327665736f970`.
+- [Artefato OpenAPI](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50669461103/artifacts/17383855552), SHA-256 do ZIP `d8dd3244089c6ab954c82022c73dbd3a6dff67f886a83afe1571e5a334b8ded8`. Os documentos OpenAPI 3.0.4 correspondem aos hashes e às rotas avaliadas pelo Gateway.
+  - Atendimento: 8 operações, SHA-256 `0c352b34f945ab2b157e2f92a47c56f36ab2a68e6aab3467fef0467f4d153041`.
+- Atendimento: [registro do deploy](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50827176135/artifacts/17449710501), imagem `sha256:9273d733d90df0ea372bc0af75549289fb55cf9f4cb14928b33f9161cddfe0c3`, rollout verificado e réplica atual pronta (1/1).
+
+Os artefatos de CI estavam disponíveis na conferência, com retenção até 20/03/2027. Os hashes foram conferidos e as cópias foram preservadas localmente. A vinculação à release definitiva e a preservação nela permanecem pendentes. O Gateway avaliado segue no mesmo deployment.
 
 O [modelo/checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a conferência da versão. Os links de Infraestrutura usam o commit local conferido e ficam acessíveis no GitHub após sua publicação. A evidência integrada de cobertura/deploy segue REQ-06/REQ-08 e a conferência final REQ-11-11; esta documentação mantém explícitas as pendências.
 

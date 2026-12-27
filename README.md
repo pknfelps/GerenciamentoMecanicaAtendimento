@@ -8,7 +8,7 @@ O [schema e a carga educacional](sql/Init.sql) pertencem a Atendimento. BancoDad
 
 ## Arquitetura e integrações
 
-[Visão geral da Fase 4](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/README.md) · [Topologia e proprietários](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/topologia.md) · [Integrações HTTP/Invoke/SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/integracoes.md)
+[Visão geral da Fase 4](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/README.md) · [Topologia e proprietários](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/topologia.md) · [Integrações HTTP/Invoke/SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/integracoes.md)
 
 | Integração | Contrato e comportamento |
 | --- | --- |
@@ -22,7 +22,7 @@ As chamadas internas usam `https://atendimento.atendimento.svc.cluster.local:844
 
 ### Papel na coreografia e regras cadastrais
 
-Atendimento participa por consultas HTTP: OS verifica o cadastro antes de abrir a ordem, e o Compositor complementa as leituras dos serviços. Atendimento não possui fila de integração, outbox SQS ou worker da Saga. A coreografia mantém os efeitos de OS, Catálogo e Estoque e Pagamento junto aos dados de cada proprietário, com confirmações para liberar o avanço. [Sucesso, revisão, recusa e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/saga.md).
+Atendimento participa por consultas HTTP: OS verifica o cadastro antes de abrir a ordem, e o Compositor complementa as leituras dos serviços. Atendimento não possui fila de integração, outbox SQS ou worker da Saga. A coreografia mantém os efeitos de OS, Catálogo e Estoque e Pagamento junto aos dados de cada proprietário, com confirmações para liberar o avanço. [Sucesso, revisão, recusa e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/saga.md).
 
 O cadastro, a alteração de nome/e-mail e a exclusão do cliente registram uma revisão local de sincronização antes do Invoke. `503 CUSTOMER_ACCESS_SYNC_PENDING` indica que o efeito cadastral pode já estar confirmado: a mesma operação deve ser repetida para recuperar a revisão pendente. [Implementação da sincronização](src/GerenciamentoMecanicaAtendimento/Application/CustomerService.cs).
 
@@ -204,7 +204,7 @@ A revalidação completa com Docker/PostgreSQL 16.15 aprovou os **179 testes, se
 | Cobertura preservada da release | [Relatório da CI em Hom](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50669461103/artifacts/17383103909) conferido. Preservação na release definitiva pendente. |
 | OpenAPI da release | [Contratos da revisão testada](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50669461103/artifacts/17383855552) conferidos, com SHA-256 igual ao da definição de Hom. Vínculo à release definitiva pendente. |
 | Imagem e deploy | Deploy e rollout de [Atendimento](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/50827176135/attempts/1) confirmados em Hom. SHA e digest detalhados abaixo. |
-| Postman e Swagger centrais | Coleção central validada em Hom pela REQ-11-09. Pendentes a integração da correção do layout nativo e o Swagger da release (REQ-11-10). |
+| Postman e Swagger centrais | [Coleção nativa e lock do candidato](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/tree/0f52191e1b588bad1dd8178ad263c22d4039bada/postman) e [Swagger público](https://pknfelps.github.io/GerenciamentoMecanicaInfraestrutura/) disponíveis. Candidato fase4-2026-12-27-rc1 com 43 operações; o aceite integrado anterior e as revisões de Hom abaixo permanecem históricos. Vínculo à release final pendente. |
 
 ### Evidências da revisão implantada em Hom (21/12/2026)
 
@@ -221,10 +221,15 @@ Revisão integrada [`2126c479490f61157fe8059fb73caab8d7458ae9`](https://github.c
 
 Os artefatos de CI estavam disponíveis na conferência, com retenção até 20/03/2027. Os hashes foram conferidos e as cópias foram preservadas localmente. A vinculação à release definitiva e a preservação nela permanecem pendentes. O Gateway avaliado segue no mesmo deployment.
 
-O [modelo/checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a conferência da versão. Os links de Infraestrutura usam o commit local conferido e ficam acessíveis no GitHub após sua publicação. A evidência integrada de cobertura/deploy segue REQ-06/REQ-08 e a conferência final REQ-11-11; esta documentação mantém explícitas as pendências.
+O [modelo/checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/documentacao/README.md) orienta a conferência da versão. Os links de Infraestrutura usam uma revisão publicada, conferida na auditoria documental da REQ-11-11. A evidência integrada de cobertura/deploy segue REQ-06/REQ-08 e a conferência final REQ-11-11; esta documentação mantém explícitas as pendências.
 
 ## Instrumentação dos fluxos HTTP
 
 Verificação local atual da REQ-10-02: **190 testes completos aprovados, zero falhos/ignorados; 90,99% de cobertura**.
 
 O [guia de observabilidade](docs/observabilidade.md) descreve identidade, configuração OTLP, propagação W3C, sanitização, testes completos e o aceite integrado da próxima subida de Hom. [Evidência da REQ-10-02](docs/evidencias/req-10-02.md).
+
+
+### Vínculos da documentação — REQ-11-11
+
+Na conferência de 27/12/2026, as referências comuns foram corrigidas para um commit publicado de Infraestrutura; o commit anterior retornava 404 no GitHub. A coleção nativa já está integrada e o Swagger público apresenta o candidato fase4-2026-12-27-rc1. A mudança é somente documental, sem novo build/teste/deploy da aplicação. Os relatórios e digests históricos acima continuam associados às revisões efetivamente testadas/implantadas; não comprovam um rollout do código atual. Releases e aceites da versão final permanecem pendentes. [Checklist e auditoria](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/documentacao/checklist-artefatos.md).

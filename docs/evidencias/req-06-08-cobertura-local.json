@@ -1,0 +1,60 @@
+{
+  "component": "atendimento",
+  "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+  "testedRevision": "838e7ec6831ed7511b00ce6cf88c8dab1a1deb89",
+  "sourceTree": "9c9c4bd3941ad3a6e2dee05799600832196de974",
+  "asset": "coverage-atendimento-838e7ec6831ed7511b00ce6cf88c8dab1a1deb89.zip",
+  "sha256": "59863b864e29f37a7e47fa8af015c4d66e8ae972598c4b74c4e716ef186a298c",
+  "bytes": 101190,
+  "entries": 9,
+  "profiles": [
+    {
+      "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+      "testedRevision": "838e7ec6831ed7511b00ce6cf88c8dab1a1deb89",
+      "sourceTree": "9c9c4bd3941ad3a6e2dee05799600832196de974",
+      "component": "atendimento",
+      "profile": "standard-CI-no-filter",
+      "scope": "local full test suite; no CI or deployed revision claim",
+      "assembly": "GerenciamentoMecanicaAtendimento",
+      "sdk": "10.0.402",
+      "collector": "18.8.0",
+      "coverageConfiguration": "coverage.config.xml",
+      "startedFromCleanTrackedCheckout": true,
+      "tests": [
+        {
+          "file": "felip_DESKTOP-MPSPDMS_2026-12-27_13_33_04_net10.0.trx",
+          "assemblies": [
+            "gerenciamentomecanicaatendimento.tests.dll"
+          ],
+          "counters": {
+            "total": 190,
+            "executed": 190,
+            "passed": 190,
+            "failed": 0,
+            "error": 0,
+            "timeout": 0,
+            "aborted": 0,
+            "inconclusive": 0,
+            "passedButRunAborted": 0,
+            "notRunnable": 0,
+            "notExecuted": 0,
+            "disconnected": 0,
+            "warning": 0,
+            "completed": 0,
+            "inProgress": 0,
+            "pending": 0
+          }
+        }
+      ],
+      "totalPassed": 190,
+      "linesCovered": 1172,
+      "linesValid": 1288,
+      "coveragePercent": 90.99,
+      "completedAtUtc": "2026-12-27T16:33:19.460155+00:00",
+      "result": "passed"
+    }
+  ],
+  "kind": "prepared-local-not-published",
+  "openApiProductionInputsMatch": true,
+  "openApiSourceRevision": "f8f51ddf17071ceaacf1c46a51e44e8f75e7a677"
+}

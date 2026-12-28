@@ -18,37 +18,29 @@ internal static class AwsRuntimeSecrets
         Func<RegionEndpoint, IAmazonSecretsManager> createClient)
     {
         var databaseSecretId = configuration["Runtime:DatabaseSecretId"];
-        var jwtSecretId = configuration["Runtime:JwtSecretId"];
-        if (databaseSecretId is null && jwtSecretId is null)
+        if (databaseSecretId is null)
             return;
 
-        if (string.IsNullOrWhiteSpace(databaseSecretId) || string.IsNullOrWhiteSpace(jwtSecretId))
-            throw new InvalidOperationException("Configure both runtime secret IDs.");
+        if (string.IsNullOrWhiteSpace(databaseSecretId))
+            throw new InvalidOperationException("Configure Runtime:DatabaseSecretId.");
 
         var regionName = configuration["AWS_REGION"] ?? "us-east-1";
         using var client = createClient(RegionEndpoint.GetBySystemName(regionName));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
-        var values = await ReadAsync(client, databaseSecretId, jwtSecretId, timeout.Token);
+        var values = await ReadAsync(client, databaseSecretId, timeout.Token);
         configuration.AddInMemoryCollection(values);
     }
 
     private static async Task<Dictionary<string, string?>> ReadAsync(
-        IAmazonSecretsManager client, string databaseSecretId, string jwtSecretId, CancellationToken cancellationToken)
+        IAmazonSecretsManager client, string databaseSecretId, CancellationToken cancellationToken)
     {
-        var databaseTask = ReadSecretAsync<DatabaseSecret>(client, databaseSecretId, cancellationToken);
-        var jwtTask = ReadSecretAsync<JwtSecret>(client, jwtSecretId, cancellationToken);
-        await Task.WhenAll(databaseTask, jwtTask);
-        var database = await databaseTask;
-        var jwt = await jwtTask;
+        var database = await ReadSecretAsync<DatabaseSecret>(client, databaseSecretId, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(database.Host) || database.Port is < 1 or > 65535
             || string.IsNullOrWhiteSpace(database.Database) || string.IsNullOrWhiteSpace(database.Username)
             || string.IsNullOrWhiteSpace(database.Password))
             throw new InvalidOperationException("The PostgreSQL runtime secret is incomplete.");
-
-        if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
-            throw new InvalidOperationException("The JWT runtime secret does not contain a valid signing key.");
 
         var connection = new NpgsqlConnectionStringBuilder
         {
@@ -63,8 +55,7 @@ internal static class AwsRuntimeSecrets
 
         return new Dictionary<string, string?>
         {
-            ["ConnectionStrings:DefaultConnection"] = connection.ConnectionString,
-            ["Jwt:Key"] = jwt.Key
+            ["ConnectionStrings:DefaultConnection"] = connection.ConnectionString
         };
     }
 
@@ -90,5 +81,4 @@ internal static class AwsRuntimeSecrets
     private sealed record DatabaseSecret(
         string? Host, int Port, [property: JsonPropertyName("dbname")] string? Database, string? Username, string? Password);
 
-    private sealed record JwtSecret(string? Key);
 }

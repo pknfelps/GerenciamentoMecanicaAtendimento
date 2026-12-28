@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.GatewayTesting;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Headers;
@@ -14,8 +15,11 @@ namespace GerenciamentoMecanicaAtendimento.Tests.Controllers
         protected virtual TestWebApplicationFactory CreateFactory() => new();
         protected Guid TestIdentityId { get; } = Guid.NewGuid();
 
-        protected void UseToken(string role) => TestClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken(role));
+        protected void UseToken(string role)
+        {
+            TestClient.SetGatewayUser(role, TestIdentityId);
+            TestClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(role));
+        }
 
         [SetUp]
         public virtual Task SetUp()

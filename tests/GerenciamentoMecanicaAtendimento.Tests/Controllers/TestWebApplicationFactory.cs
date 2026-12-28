@@ -20,6 +20,7 @@ public sealed class TestWebApplicationFactory(string? connection = null) : WebAp
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+            builder.ConfigureServices(services => services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, GerenciamentoMecanica.GatewayTesting.GatewayTestListener>());
         builder.UseSetting("ConnectionStrings:DefaultConnection",
             connection ?? "Host=localhost;Database=atendimento_tests;Username=tests");
         builder.UseSetting("Jwt:Key", JwtKey);

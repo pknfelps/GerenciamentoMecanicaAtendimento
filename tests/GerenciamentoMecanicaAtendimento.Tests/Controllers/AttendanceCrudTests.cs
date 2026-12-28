@@ -362,6 +362,8 @@ public class AttendanceCrudTests : BaseControllerTests
     public async Task OperationalQueriesRequireMechanicProfile(string route)
     {
         TestClient.DefaultRequestHeaders.Authorization = null;
+        TestClient.DefaultRequestHeaders.Remove("X-Mecanica-User-Id");
+        TestClient.DefaultRequestHeaders.Remove("X-Mecanica-User-Role");
         using var unauthenticated = await TestClient.GetAsync(route);
         UseToken("Customer");
         using var forbidden = await TestClient.GetAsync(route);

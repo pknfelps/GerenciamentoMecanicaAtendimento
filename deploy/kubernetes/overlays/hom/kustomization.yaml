@@ -18,6 +18,3 @@ configMapGenerator:
       - ASPNETCORE_ENVIRONMENT=Staging
       - Runtime__Environment=hom
       - Runtime__DatabaseSecretId=/mecanica/hom/database/atendimento
-      - Runtime__JwtSecretId=/mecanica/hom/base/jwt
-      - Jwt__Issuer=mecanica-hom-auth
-      - Jwt__Audience=mecanica-hom-api

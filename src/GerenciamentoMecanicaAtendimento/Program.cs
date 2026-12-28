@@ -11,12 +11,9 @@ using GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql.Rep
 using GerenciamentoMecanicaAtendimento.Infrastructure.Persistence.PostgreSql.Transactions;
 using GerenciamentoMecanicaAtendimento.Middleware;
 using GerenciamentoMecanica.Authentication;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using System.Data;
-using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 var configuration = builder.Configuration;
@@ -24,27 +21,7 @@ builder.AddServiceObservability("mecanica-atendimento");
 await AwsRuntimeSecrets.ConfigureAsync(configuration);
 var connectionString = configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
-var issuer = configuration["Jwt:Issuer"] ?? throw new InvalidOperationException("JWT issuer not configured.");
-var audience = configuration["Jwt:Audience"] ?? throw new InvalidOperationException("JWT audience not configured.");
-var key = configuration["Jwt:Key"];
-if (key is null || key.Length < 32)
-    throw new InvalidOperationException("JWT signing key must contain at least 32 characters.");
-
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
-{
-    options.Events = new JwtBearerEvents { OnTokenValidated = GatewayUserIdentity.ApplyAsync };
-    options.TokenValidationParameters = new TokenValidationParameters
-    {
-        ValidateIssuer = true,
-        ValidateAudience = true,
-        ValidateLifetime = true,
-        ValidateIssuerSigningKey = true,
-        ValidIssuer = issuer,
-        ValidAudience = audience,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
-        ClockSkew = TimeSpan.Zero
-    };
-});
+builder.Services.AddGatewayUserIdentity();
 builder.Services.AddWorkloadAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();

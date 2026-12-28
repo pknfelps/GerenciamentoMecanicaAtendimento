@@ -18,7 +18,7 @@ O [schema e a carga educacional](sql/Init.sql) pertencem a Atendimento. BancoDad
 | Pagamento → Atendimento | Consulta individual de cliente por `id`, conforme a autorização interna; não recebe acesso à listagem geral ou ao lote de veículos. |
 | Atendimento → AuthFunction | Invoke privado no alias `live` do ambiente, após a confirmação da alteração local do cadastro, para criar/atualizar/revogar o acesso do cliente. |
 
-As chamadas internas usam `https://atendimento.atendimento.svc.cluster.local:8443`, token de ServiceAccount com audiência `mecanica:atendimento` e validação/autorizações via TokenReview. Os nomes autorizados estão em [WorkloadAuthorization.cs](src/GerenciamentoMecanicaAtendimento/Infrastructure/Authentication/WorkloadAuthorization.cs). O JWT do mecânico continua sendo validado na entrada; cabeçalhos de identidade do Gateway, quando presentes, precisam corresponder à identidade assinada.
+As chamadas internas usam `https://atendimento.atendimento.svc.cluster.local:8443`, token de ServiceAccount com audiência `mecanica:atendimento` e validação/autorizações via TokenReview. Os nomes autorizados estão em [WorkloadAuthorization.cs](src/GerenciamentoMecanicaAtendimento/Infrastructure/Authentication/WorkloadAuthorization.cs). O JWT é validado no Gateway/Authorizer, que sobrescreve os cabeçalhos reservados. Atendimento autentica esse contexto somente em HTTP/8080 protegido pelo ingresso do NLB; em HTTPS/8443, headers de usuário não autenticam.
 
 ### Papel na coreografia e regras cadastrais
 
@@ -71,24 +71,20 @@ Remove-Item Env:PGPASSWORD
 
 ```powershell
 $env:ConnectionStrings__DefaultConnection = "Host=127.0.0.1;Port=$env:PGPORT;Database=mecanica_atendimento;Username=mecanica_atendimento_app;Password=atendimento-app-local;SSL Mode=Disable"
-$env:Jwt__Issuer = 'attendance-local'
-$env:Jwt__Audience = 'attendance-local'
-$env:Jwt__Key = 'attendance-local-only-key-at-least-32-characters'
 $env:CustomerAccess__InvocationEndpoint = 'http://127.0.0.1:3002'
 Remove-Item Env:Runtime__Environment,Env:Runtime__DatabaseSecretId,Env:Runtime__JwtSecretId -ErrorAction SilentlyContinue
 dotnet restore GerenciamentoMecanicaAtendimento.slnx
 dotnet run --project src/GerenciamentoMecanicaAtendimento --no-launch-profile -- --urls http://127.0.0.1:8080
 ```
 
-Use as referências `Runtime__*` somente no modo AWS com suas permissões/Secrets. O exemplo local fornece banco/JWT diretamente e não faz consulta de Secrets Manager. `SSL Mode=Disable` se limita ao PostgreSQL local deste ensaio; no RDS a aplicação valida CA e hostname.
+Use as referências `Runtime__*` somente no modo AWS com suas permissões/Secrets. O exemplo local fornece banco e contexto sintético do Gateway diretamente e não faz consulta de Secrets Manager. `SSL Mode=Disable` se limita ao PostgreSQL local deste ensaio; no RDS a aplicação valida CA e hostname.
 
 | Configuração | Finalidade |
 | --- | --- |
 | `ConnectionStrings__DefaultConnection` | Database e papel app locais. |
-| `Jwt__Issuer`, `Jwt__Audience`, `Jwt__Key` | Validação HS256; chave com pelo menos 32 caracteres. Os valores acima não são credenciais do ambiente AWS. |
 | `CustomerAccess__InvocationEndpoint` | Emulador Invoke local da AuthFunction, limitado a HTTP em loopback/host de desenvolvimento. Padrão 3002. |
 | `Runtime__Environment` | Em AWS, `hom`/`prd` seleciona o alias Auth correspondente. |
-| `Runtime__DatabaseSecretId`, `Runtime__JwtSecretId` | Em AWS, referências dos dois Secrets lidos na inicialização. |
+| `Runtime__DatabaseSecretId` | Em AWS, referência da credencial PostgreSQL própria, lida na inicialização. Sem leitura de chave JWT. |
 
 As leituras e probes abaixo funcionam sem iniciar a AuthFunction. Alterações de cliente usam a sincronização por Invoke: prepare o emulador Auth para testar esse caminho ou espere `503 CUSTOMER_ACCESS_SYNC_PENDING` depois da gravação local. Os testes do serviço substituem essa integração por respostas simuladas, sem chamar a AWS.
 
@@ -105,23 +101,13 @@ Invoke-RestMethod http://127.0.0.1:8080/health/ready
 Startup/live verificam o processo; ready verifica o acesso a `customers`, `vehicles` e `customer_access_sync`. Para consultar com o perfil Mechanic no ensaio local, gere um JWT curto com os mesmos issuer/audience/chave do host:
 
 ```powershell
-function ConvertTo-LocalBase64Url([byte[]]$Value) {
-    [Convert]::ToBase64String($Value).TrimEnd('=').Replace('+','-').Replace('/','_')
-}
-$localKey = 'attendance-local-only-key-at-least-32-characters'
-$localHeader = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes('{"alg":"HS256","typ":"JWT"}'))
-$localClaims = @{ sub=[guid]::NewGuid().ToString(); role='Mechanic'; iss='attendance-local'; aud='attendance-local'; exp=[DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds() } | ConvertTo-Json -Compress
-$localPayload = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes($localClaims))
-$localUnsigned = "$localHeader.$localPayload"
-$localSigner = [Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($localKey))
-try { $localSignature = ConvertTo-LocalBase64Url ($localSigner.ComputeHash([Text.Encoding]::UTF8.GetBytes($localUnsigned))) }
-finally { $localSigner.Dispose() }
-$localHeaders = @{ Authorization="Bearer $localUnsigned.$localSignature" }
+# Contexto sintetico do Gateway: somente neste host isolado em loopback.
+$localHeaders = @{ 'X-Mecanica-User-Id'='d6221a66-8114-4d0b-b088-397b8d0d5393'; 'X-Mecanica-User-Role'='Mechanic' }
 Invoke-RestMethod 'http://127.0.0.1:8080/Customers?id=445b6ba5-523b-426f-9aaa-164754c203ca' -Headers $localHeaders | Select-Object id,status
 Invoke-RestMethod 'http://127.0.0.1:8080/Vehicles?licensePlate=CVC2025' -Headers $localHeaders | Select-Object id,licensePlate,customerDocument
 ```
 
-As consultas devem retornar HTTP 200 e uma lista com o cliente `Active` e o veículo `CVC2025`, com os UUIDs do seed. O documento do veículo corresponde ao documento do cliente. Sem Bearer, `/Customers` retorna 401. Esse JWT é uma ferramenta do ambiente local; em Hom/Prd a autenticação é feita pela AuthFunction. Encerre o host com `Ctrl+C` ao terminar.
+As consultas devem retornar HTTP 200 e uma lista com o cliente `Active` e o veículo `CVC2025`, com os UUIDs do seed. O documento do veículo corresponde ao documento do cliente. Sem o contexto do Gateway, `/Customers` retorna 401. Esses cabeçalhos simulam a integração apenas no ensaio isolado. Em Hom/Prd, o cliente envia Bearer ao Gateway; a AuthFunction emite e o Authorizer valida o JWT. Encerre o host com `Ctrl+C` ao terminar.
 
 ## Contratos da API
 
@@ -161,7 +147,7 @@ kubectl kustomize deploy/kubernetes/overlays/prd
 
 `develop → hom` e `main → prd`. O deploy usa `mecanica/atendimento`, substitui `pending` pelo digest e opera namespace/Deployment/ServiceAccount `atendimento`. `AWS_ROLE_ARN` e `AWS_REGION` são configurações do Environment; OIDC identifica a pipeline, e Pod Identity identifica o runtime. A base mantém namespace, TLS, NetworkPolicy, associação AWS e listener/target group; os Services do proprietário recebem a entrada NodePort e HTTPS interno.
 
-No Hom, o runtime lê `/mecanica/hom/database/atendimento` e `/mecanica/hom/base/jwt` na inicialização; Prd usa referências equivalentes do seu overlay. A imagem inclui a CA regional do RDS. O Job de schema do deploy aplica `Init.sql`/`GrantApplicationAccess.sql` e verifica o acesso com [VerifyReadiness.sql](sql/VerifyReadiness.sql) antes do rollout. Mudanças na readiness devem manter essa consulta coerente. A revisão exata dos workflows reutilizáveis está no chamador versionado deste repositório.
+No Hom, o runtime lê somente `/mecanica/hom/database/atendimento` na inicialização; Prd usa referências equivalentes do seu overlay. A imagem inclui a CA regional do RDS. O Job de schema do deploy aplica `Init.sql`/`GrantApplicationAccess.sql` e verifica o acesso com [VerifyReadiness.sql](sql/VerifyReadiness.sql) antes do rollout. Mudanças na readiness devem manter essa consulta coerente. A revisão exata dos workflows reutilizáveis está no chamador versionado deste repositório.
 
 ## Testes e evidências
 
@@ -255,3 +241,7 @@ Os contratos da REQ-09-12 distinguem base, dados, aplicações e entrada públic
 ## Coordenação do ciclo de ambiente
 
 A [preparação da REQ-08-10](docs/evidencias/req-08-10-coordenacao.md) integra as entradas proprietárias ao coordenador com revisão congelada e trava global. O aceite integrado fica para o próximo ciclo autorizado de Hom.
+
+## Autenticação por contexto do Gateway — REQ-03-22
+
+O runtime aceita um UUID e um papel reconhecido, únicos, somente no listener HTTP/8080. O ingresso desse listener é restrito ao NLB privado. HTTPS/8443 mantém ServiceAccount/TokenReview e rejeita contexto de usuário. Não há validação local ou leitura do segredo de assinatura JWT nos microsserviços. [Contrato, limites e validações locais](docs/evidencias/req-03-22-contexto-gateway.md). O aceite real depende do próximo deploy autorizado de Hom.

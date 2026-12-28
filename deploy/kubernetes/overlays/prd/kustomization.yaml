@@ -18,6 +18,3 @@ configMapGenerator:
       - ASPNETCORE_ENVIRONMENT=Production
       - Runtime__Environment=prd
       - Runtime__DatabaseSecretId=/mecanica/prd/database/atendimento
-      - Runtime__JwtSecretId=/mecanica/prd/base/jwt
-      - Jwt__Issuer=mecanica-prd-auth
-      - Jwt__Audience=mecanica-prd-api

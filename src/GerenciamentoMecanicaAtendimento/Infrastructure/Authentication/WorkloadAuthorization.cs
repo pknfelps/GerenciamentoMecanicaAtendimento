@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using GerenciamentoMecanica.Authentication;
 
 namespace GerenciamentoMecanicaAtendimento.Infrastructure.Authentication;
 
@@ -46,10 +46,10 @@ internal static class WorkloadAuthorization
 
     private static void AddLookupPolicy(AuthorizationOptions options, string name, bool isVehicle) =>
         options.AddPolicy(name, policy => policy
-            .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme, WorkloadScheme)
+            .AddAuthenticationSchemes(GatewayUserIdentity.SchemeName, WorkloadScheme)
             .RequireAuthenticatedUser()
             .RequireAssertion(context => context.User.Identities.Any(identity =>
-                identity.AuthenticationType != WorkloadScheme && identity.HasClaim(identity.RoleClaimType, "Mechanic") ||
+                identity.AuthenticationType == GatewayUserIdentity.SchemeName && identity.HasClaim(identity.RoleClaimType, "Mechanic") ||
                 identity.AuthenticationType == WorkloadScheme && context.Resource is HttpContext http &&
                 CanLookup(identity.Name, http.Request.Query, isVehicle))));
 

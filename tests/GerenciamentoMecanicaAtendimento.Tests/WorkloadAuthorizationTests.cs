@@ -1,8 +1,9 @@
+using GerenciamentoMecanica.GatewayTesting;
 using GerenciamentoMecanicaAtendimento.Infrastructure.Authentication;
 using GerenciamentoMecanicaAtendimento.Application;
 using GerenciamentoMecanicaAtendimento.Application.Results.Vehicle;
 using GerenciamentoMecanicaAtendimento.Controllers;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using GerenciamentoMecanica.Authentication;
 using Microsoft.IdentityModel.Tokens;
 using NSubstitute;
 using System.IdentityModel.Tokens.Jwt;
@@ -67,7 +68,7 @@ public sealed class WorkloadAuthorizationTests
         var jwt = new JwtSecurityToken(claims: [new Claim(ClaimTypes.Role, "Mechanic")],
             expires: DateTime.UtcNow.AddHours(1), signingCredentials: new SigningCredentials(UserKey, "HS256"));
         var token = new JwtSecurityTokenHandler().WriteToken(jwt);
-        var (status, reviewCount) = await RequestAsync("GET", "/Customers", token, "os");
+        var (status, reviewCount) = await RequestAsync("GET", "/Customers", token, "os", gatewayUser: true);
         Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(reviewCount, Is.Zero);
     }
@@ -76,7 +77,7 @@ public sealed class WorkloadAuthorizationTests
         "local-test-key-for-user-jwts-atendimento-only"));
 
     private static async Task<(HttpStatusCode Status, int Reviews)> RequestAsync(
-        string method, string path, string? token, string caller, string scenario = "valid")
+        string method, string path, string? token, string caller, string scenario = "valid", bool gatewayUser = false)
     {
         var reviewerTokenFile = Path.GetTempFileName();
         try
@@ -88,16 +89,7 @@ public sealed class WorkloadAuthorizationTests
             builder.Configuration["WorkloadIdentity:ReviewerTokenFile"] = reviewerTokenFile;
             builder.Services.AddWorkloadAuthorization();
             builder.Services.AddHttpClient(TokenReviewer.ClientName).ConfigurePrimaryHttpMessageHandler(() => review);
-            builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
-            {
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    IssuerSigningKey = UserKey,
-                    ValidateIssuer = false,
-                    ValidateAudience = false,
-                    ClockSkew = TimeSpan.Zero
-                };
-            });
+            builder.Services.AddGatewayUserIdentity();
             builder.Services.AddControllers().AddApplicationPart(typeof(CustomersController).Assembly);
             builder.Services.AddSingleton(Substitute.For<ICustomerService>());
             var vehicles = Substitute.For<IVehicleService>();
@@ -105,12 +97,19 @@ public sealed class WorkloadAuthorizationTests
                 .Returns(new VehicleLookupResult([], []));
             builder.Services.AddSingleton(vehicles);
             await using var app = builder.Build();
+            app.UseGatewayTestListener();
             app.UseAuthentication();
             app.UseAuthorization();
             app.MapControllers();
             await app.StartAsync();
 
             using var client = app.GetTestClient();
+            if (!gatewayUser)
+            {
+                client.BaseAddress = new Uri("https://localhost:8443");
+                client.SetGatewayUser("Mechanic", Guid.Parse("d6221a66-8114-4d0b-b088-397b8d0d5393"));
+            }
+            if (gatewayUser) client.SetGatewayUser("Mechanic", Guid.Parse("d6221a66-8114-4d0b-b088-397b8d0d5393"));
             using var request = new HttpRequestMessage(new HttpMethod(method), path);
             if (token is not null)
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

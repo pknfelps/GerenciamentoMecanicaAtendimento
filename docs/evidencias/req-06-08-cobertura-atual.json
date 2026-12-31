@@ -1,0 +1,41 @@
+{
+  "component": "atendimento",
+  "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+  "testedRevision": "7ff70d8dc8e0178b9d5adf062df007c29e07c4b4",
+  "sourceTree": "6ecb7bbb959164cbb77daacba2c249f9cd8f8c27",
+  "candidateRevision": "b8ee1bedbc82c0e33b91619e2a5a8fcfe90875cc",
+  "candidateTree": "b2c1c2e9731479baab8067a2d5b4797cd3e93c96",
+  "coverageInputsEqual": true,
+  "changedPathsOutsideCoverageInputs": [
+    ".github/workflows/deploy.yml",
+    "docs/evidencias/req-09-02-workflows.md"
+  ],
+  "sourceArtifact": {
+    "artifactId": 18056085422,
+    "name": "coverage-7ff70d8dc8e0178b9d5adf062df007c29e07c4b4",
+    "runId": 52307207615,
+    "attempt": 1,
+    "sha256": "97c94b2617986d037f17dbbddfaf9d913dd634ecdc528cbe7e3754570984c30e",
+    "bytes": 102017,
+    "url": "https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/52307207615/artifacts/18056085422",
+    "retrievedEarlierAndRevalidatedLocally": true
+  },
+  "profiles": [
+    {
+      "component": "atendimento",
+      "directory": "standard",
+      "assembly": "GerenciamentoMecanicaAtendimento",
+      "kind": "archived-original-CI",
+      "linesCovered": 1158,
+      "linesValid": 1256,
+      "coveragePercent": 92.2,
+      "testsPassed": 211,
+      "suiteTestsPassed": 211
+    }
+  ],
+  "kind": "prepared-from-archived-ci-not-published",
+  "asset": "coverage-atendimento-7ff70d8dc8e0178b9d5adf062df007c29e07c4b4.zip",
+  "sha256": "e081eb8fd3da39058ff4375b91ba9a3e5d77cf2793d5a8803dd23ab626f1ce28",
+  "bytes": 213791,
+  "entries": 11
+}

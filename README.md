@@ -209,7 +209,17 @@ Os artefatos de CI estavam disponíveis na conferência, com retenção até 20/
 
 O [modelo/checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/documentacao/README.md) orienta a conferência da versão. Os links de Infraestrutura usam uma revisão publicada, conferida na auditoria documental da REQ-11-11. A evidência integrada de cobertura/deploy segue REQ-06/REQ-08 e a conferência final REQ-11-11; esta documentação mantém explícitas as pendências.
 
-### Cobertura atual por revisão — REQ-06-08
+### Pacote de cobertura conferido — REQ-06-08
+
+SHA efetivamente testado pela CI: `7ff70d8dc8e0178b9d5adf062df007c29e07c4b4`. Candidato conferido nesta preparação: `b8ee1bedbc82c0e33b91619e2a5a8fcfe90875cc`. São revisões distintas: a comparação Git confirmou igualdade de todos os arquivos de produção, testes, projetos/dependências, filtros e demais entradas rastreadas, com exceção dos caminhos explicitamente fora da coleta listados no manifesto. As diferenças atuais são somente o pin de deploy/validação de acesso da REQ-09-02 e sua documentação; não foi alegada igualdade da árvore Git inteira.
+
+| Componente | Testes aprovados | Linhas Cobertura | Cobertura |
+| --- | ---: | ---: | ---: |
+| Atendimento | 211 | 1158/1256 | 92.20% |
+
+[Relatórios/proveniência](docs/evidencias/req-06-08-cobertura-atual.md) · [Manifesto](docs/evidencias/req-06-08-cobertura-atual.json) · [Artefato original da CI](https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/52307207615/artifacts/18056085422). ZIP local `coverage-atendimento-7ff70d8dc8e0178b9d5adf062df007c29e07c4b4.zip`, SHA-256 `e081eb8fd3da39058ff4375b91ba9a3e5d77cf2793d5a8803dd23ab626f1ce28`; anexo na release e URL definitiva pendentes. Validação desta rodada é local sobre relatórios preservados, sem nova execução de testes da aplicação, CI, deploy ou Hom.
+
+### Coleta local histórica — REQ-06-08 (27/12/2026)
 
 Coleta local completa em 27/12/2026 no SHA `838e7ec6831ed7511b00ce6cf88c8dab1a1deb89`, antes desta alteração documental. SDK 10.0.402, dotnet-coverage 18.8.0 e Docker local; sem filtro de testes, sem falhas ou ignorados. Não é evidência de uma nova execução de CI ou deploy de Hom.
 

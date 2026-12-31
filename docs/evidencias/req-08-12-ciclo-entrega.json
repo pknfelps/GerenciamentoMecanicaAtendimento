@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "requirement": "REQ-08-12",
+  "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+  "candidateAtPreparation": "eb77851af96c851fdac52d2f9ed4cef04ca26c0a",
+  "finalTagTarget": null,
+  "finalVersion": null,
+  "deployments": [
+    {
+      "component": "atendimento",
+      "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+      "commit": "67500799c57d05e8e0c11e3aec9cc2012e6ad271",
+      "deployment": "atendimento/atendimento",
+      "imageDigest": "sha256:41582e7963c5f77bf3a9cf53b069e5f4b784f68b1cfdd06e0d62b1812ce7546d",
+      "deploymentRevision": "1",
+      "workflowRun": "https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/52364007788/attempts/1",
+      "ci": {
+        "run": "https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/52307207615/attempts/1",
+        "testedCommit": "7ff70d8dc8e0178b9d5adf062df007c29e07c4b4",
+        "pullRequest": 26,
+        "coverageReport": "https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/52307207615/artifacts/18056085422",
+        "lineCoverage": 92.2,
+        "testsPassed": 211,
+        "qualityGate": "passed"
+      },
+      "rollout": "verified"
+    }
+  ],
+  "coverage": {
+    "component": "atendimento",
+    "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+    "testedRevision": "7ff70d8dc8e0178b9d5adf062df007c29e07c4b4",
+    "sourceTree": "6ecb7bbb959164cbb77daacba2c249f9cd8f8c27",
+    "candidateRevision": "b8ee1bedbc82c0e33b91619e2a5a8fcfe90875cc",
+    "candidateTree": "b2c1c2e9731479baab8067a2d5b4797cd3e93c96",
+    "coverageInputsEqual": true,
+    "changedPathsOutsideCoverageInputs": [
+      ".github/workflows/deploy.yml",
+      "docs/evidencias/req-09-02-workflows.md"
+    ],
+    "sourceArtifact": {
+      "artifactId": 18056085422,
+      "name": "coverage-7ff70d8dc8e0178b9d5adf062df007c29e07c4b4",
+      "runId": 52307207615,
+      "attempt": 1,
+      "sha256": "97c94b2617986d037f17dbbddfaf9d913dd634ecdc528cbe7e3754570984c30e",
+      "bytes": 102017,
+      "url": "https://github.com/pknfelps/GerenciamentoMecanicaAtendimento/actions/runs/52307207615/artifacts/18056085422",
+      "retrievedEarlierAndRevalidatedLocally": true
+    },
+    "profiles": [
+      {
+        "component": "atendimento",
+        "directory": "standard",
+        "assembly": "GerenciamentoMecanicaAtendimento",
+        "kind": "archived-original-CI",
+        "linesCovered": 1158,
+        "linesValid": 1256,
+        "coveragePercent": 92.2,
+        "testsPassed": 211,
+        "suiteTestsPassed": 211
+      }
+    ],
+    "kind": "prepared-from-archived-ci-not-published",
+    "asset": "coverage-atendimento-7ff70d8dc8e0178b9d5adf062df007c29e07c4b4.zip",
+    "sha256": "e081eb8fd3da39058ff4375b91ba9a3e5d77cf2793d5a8803dd23ab626f1ce28",
+    "bytes": 213791,
+    "entries": 11
+  },
+  "coverageInputCorrespondence": {
+    "component": "atendimento",
+    "coverageTestedRevision": "7ff70d8dc8e0178b9d5adf062df007c29e07c4b4",
+    "previouslyComparedCandidate": "b8ee1bedbc82c0e33b91619e2a5a8fcfe90875cc",
+    "candidateAtPreparation": "eb77851af96c851fdac52d2f9ed4cef04ca26c0a",
+    "additionalChangedPaths": [
+      "README.md",
+      "docs/evidencias/req-06-08-cobertura-atual.json",
+      "docs/evidencias/req-06-08-cobertura-atual.md"
+    ],
+    "coverageInputsStillEqual": true
+  },
+  "cycleAsset": {
+    "file": "evidence-hom-cycle-2026-12-31.zip",
+    "sha256": "3a83dffc1e8bfca037c212fa509d5e99bec2ee4c380d7bd4d253f79067054d5e",
+    "bytes": 71076,
+    "entries": 64,
+    "repository": "pknfelps/GerenciamentoMecanicaInfraestrutura",
+    "kind": "cycle",
+    "localPath": "artifacts/req-08-12/release-assets/evidence-hom-cycle-2026-12-31.zip",
+    "releaseUrl": null,
+    "downloadUrl": null,
+    "publication": "pending-authorization"
+  },
+  "publication": "pending-authorization",
+  "releaseUrl": null,
+  "bddRun": "https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/actions/runs/52976524093",
+  "cycleReportDocument": {
+    "url": "https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/152c4faa58f69d7be21559b6a168848a7f6d51fc/docs/evidencias/req-08-12.md",
+    "commit": "152c4faa58f69d7be21559b6a168848a7f6d51fc",
+    "availability": "local-commit-awaiting-push-and-integration",
+    "notAReleaseUrl": true
+  },
+  "remoteAcceptanceRepeated": false,
+  "remoteRepetitionWaived": true,
+  "deliveryAsset": {
+    "file": "evidence-atendimento-hom-2026-12-31.zip",
+    "sha256": "28dc1c3ae41fbefcc9e38c051a0f418461ed7e3841ebe1e0f0fc4111778ddcda",
+    "bytes": 4168,
+    "entries": 6,
+    "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+    "kind": "service-delivery",
+    "localPath": "artifacts/req-08-12/release-assets/evidence-atendimento-hom-2026-12-31.zip",
+    "releaseUrl": null,
+    "downloadUrl": null,
+    "publication": "pending-authorization"
+  },
+  "coverageAsset": {
+    "file": "coverage-atendimento-7ff70d8dc8e0178b9d5adf062df007c29e07c4b4.zip",
+    "sha256": "e081eb8fd3da39058ff4375b91ba9a3e5d77cf2793d5a8803dd23ab626f1ce28",
+    "bytes": 213791,
+    "repository": "pknfelps/GerenciamentoMecanicaAtendimento",
+    "kind": "coverage",
+    "localPath": "artifacts/req-06-08/release-assets/coverage-atendimento-7ff70d8dc8e0178b9d5adf062df007c29e07c4b4.zip",
+    "releaseUrl": null,
+    "downloadUrl": null,
+    "publication": "pending-authorization"
+  }
+}
